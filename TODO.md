@@ -253,3 +253,80 @@ A summary of the work merged in #4–#9, compared with the plan above. Not yet f
 - **Related work:** read Schaul et al. 2019 ("ray interference") before claiming the interference result is new.
 - **Bibliography:** add Zhang et al. (2505.17508) and the missing citations listed in `analysis/review/c.md`.
 - **Team understanding:** make sure everyone understands the AI-assisted analysis before writing. Address AI use at the end.
+
+## Side note: the story as of 2026-11-30
+
+Written to keep everyone (and every Claude session) on the same page. The index of truth is
+`analysis/FINAL_RESULTS.md`; the report plan is `latex/report_outline.md` (Ankush, 11-29).
+
+**In one line:** the per-prompt theory of GRPO is exact without parameter sharing. Once prompts share parameters,
+what decides each prompt's fate is pressure from the other prompts. Its clearest form is a majority answer class
+pushing a correct minority to p ≈ 0.
+
+**Act 1, the setup (milestone).**
+- Three papers read one identity, E[ĝ] = W_G(p)·∇p:
+  - Thrampoulidis: what GRPO optimizes;
+  - Mroueh: where training stops under KL;
+  - Suk & Duan: whether training is stable.
+- Each reads it one prompt at a time.
+- We test it on one synthetic task where p and ∇p are exact, up a sharing ladder: tabular → linear → correlated linear → MLP.
+
+**Act 2, without sharing the theory works (validations, not contributions).**
+- H1 identity: cosine ≥ 0.989. Known (Davis & Recht).
+- H2: G moves the objective toward 2 arcsin √p, in the tabular case. With sharing, 93–97% of a prompt's change comes from other prompts.
+- H4 KL fixed points: median error 1e-4. Known (Vojnovic & Yun).
+  - New: two stable states at large G.
+  - Refuted: fluctuations ∝ η/β.
+- H5: weak. G matters little and is not a lever.
+
+**Act 3, the main hypothesis fails.**
+- H3 is refuted: one effective step does not decide stability; misses of up to 4.7 decades.
+- Tabular never collapses: 2,268 runs plus a Lean proof.
+- Correlated features collapse even at the smallest η and under the exact flow.
+- The prompts lost are exactly those whose correct answer is a minority class.
+
+**Act 4, the main finding: minority collapse.**
+- **Cause, confirmatory twice:** 16/16 cells; then on fresh tasks (A1), 20/20 tasks in every cell, Holm p 4.8e-6.
+- **Harmful by published measures** (`analysis/v3o/HARM.md`), at m = 0.9:
+  - the start policy overtakes the trained one at pass@8;
+  - worst-class pass@1 ends below 1e-3;
+  - coverage grows by orders of magnitude.
+- **Mechanism: active pushing, not starvation.** The push is 4–17× the minority's own gain (T11).
+- **First step:** the odds law R = c·m/(1−m). Proved in Lean; 1,080 runs, nothing fitted; also holds in the transformer environment. It is not a law of the whole run.
+- **Ladder down to two prompts** (`analysis/theory/minimal_example.md`): the collapse survives down to two prompts, two answers and two weights.
+  - It is absent exactly when the instructor's non-negative-interaction condition holds. This is his condition, unpublished; T30 confirms it at 60/60.
+  - It stays down when the overlap γ > α/β, the ratio of how fast the majority's push and the minority's pull fade (1 for GRPO, k for pass@k).
+- **Over long times, mostly a plateau (T25):** recovery takes 1e2–1e12 flow time against ~1e3–1e4 in training. It is effectively permanent only where γ_min ≥ 1.
+- **Fall model:** supported held-out only at small steps (η ≤ 1).
+
+**Act 5, levers, each with a catch.**
+- **Forward KL to the start policy:** confirmatory (A2), but only while the reference still solves the minority.
+- **pass@k:**
+  - confirmatory protection (A3);
+  - recovers 100/100 tasks over long times (T32);
+  - costs majority speed and pass@1, and fails when γ > k.
+- **Class-balanced warm start:** confirmatory at m = 0.7 (A5); fails at 0.9.
+- **Reference resets** (Huang et al.): keep the minority near 0.8 if each reset has ≥ 1,000 steps.
+- **Do not help:** reverse KL at usual strengths, and group size.
+- **Registered T31 verdict:** with one knob changed in a standard cell, no lever fully protects, and every lever has a constructed failure.
+
+**Epilogue (extra).**
+- **Small transformer** (Li, Pandey & Chen): their paper replicates; collapse, odds law and forward-KL protection carry over; the share effect is confirmatory (A4).
+- **Two small LLMs:** no collapse (P4, P5 refuted); KL removes small held-out declines. All exploratory; one short section.
+
+**Not ours, and what not to claim:**
+- Not ours:
+  - the identity, the fixed points and interference in general (Schaul et al. 2019);
+  - the kernel and the pass@k vs. pass@1 conflict (Barakat et al. 2026);
+  - resets (Huang et al.);
+  - the non-negative-interaction condition (instructor).
+- The two-prompt example may overlap with the instructor's paper: ask first.
+- Do not claim:
+  - "collapse is permanent";
+  - "the fall is explained";
+  - "forward KL / pass@k fix it";
+  - "LLMs are immune".
+
+**Open items for us:**
+- `docs/presentation.md` is stale. `latex/report_outline.md` §8 lists every slide to fix, and §9 lists contradictions C1, C2, C6 and C7 involving our docs (λ for H2, H5 best G, push ratio rounding, two vs. three H3 routes).
+- Draft PR #24 (`mainv2`) moves the post-milestone work under `extra/`. If it merges, the paths in `figures/make_figures.py` and in our docs need `extra/`.
