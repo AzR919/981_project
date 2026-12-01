@@ -22,7 +22,7 @@ from synthetic_rl.theory import advantage_gap  # noqa: E402  (common puts the re
 BASE = ANALYSIS / "base" / "tables"
 
 
-def s03_advantage_gap():
+def fig_advantage_gap():
     """Slide 3: W_G(p) for the three rules at several group sizes."""
     p = np.linspace(0.005, 0.995, 400)
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
@@ -34,10 +34,10 @@ def s03_advantage_gap():
     ax.set(xlabel="success probability p", ylabel="advantage gap $W_G(p)$", ylim=(0, 6),
            title="The weight each rule puts on ∇p")
     ax.legend(fontsize=9, loc="upper center", ncol=2)
-    save(fig, "s03_advantage_gap")
+    save(fig, "advantage_gap")
 
 
-def s05_ladder():
+def ladder():
     """Slide 5: the ladder of parameter sharing (schematic)."""
     rungs = [
         ("tabular", "one-hot prompts\neach prompt owns its logits", "no sharing", "tab"),
@@ -58,10 +58,10 @@ def s05_ladder():
             ax.annotate("", (x - 0.05, 0.8), (x - 0.3, 0.8), arrowprops=dict(arrowstyle="->", lw=1.5))
     ax.set(xlim=(-0.2, 9.3), ylim=(-0.6, 1.8))
     ax.set_title("One task, increasing parameter sharing", fontsize=13)
-    save(fig, "s05_ladder")
+    save(fig, "ladder")
 
 
-def s08_h1_identity():
+def h1_identity():
     """Slide 8: H1. Measured error of the averaged update against its Monte Carlo noise."""
     df = pd.read_csv(BASE / "h1_runs.csv")
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
@@ -79,10 +79,10 @@ def s08_h1_identity():
     ax.boxplot(data, tick_labels=[r for r in order if (df.rule == r).any()], showfliers=True)
     ax.set(ylabel="cosine(measured, predicted)", title=f"{len(df)} configurations", ylim=(0.985, 1.0005))
     fig.suptitle("H1: the averaged GRPO update equals $W_G(p)\\,∇p$", y=1.02)
-    save(fig, "s08_h1_identity")
+    save(fig, "h1_identity")
 
 
-def s09_h2_sharing():
+def h2_sharing():
     """Slide 9: H2. Per-prompt change relative to the mean rule, against the no-sharing prediction."""
     df = pd.read_csv(BASE / "h2_binned_ratio.csv")
     fo = pd.read_csv(BASE / "h2_first_order_runs.csv")
@@ -104,10 +104,10 @@ def s09_h2_sharing():
     ax.set(ylim=(0, 110), ylabel="share of a prompt's drift from other prompts (%)",
            title="With sharing, other prompts drive the change")
     fig.suptitle("H2: each prompt follows its own $W_G$ only without sharing", y=1.03)
-    save(fig, "s09_h2_sharing")
+    save(fig, "h2_sharing")
 
 
-def s10_h4_fixed_points():
+def h4_fixed_points():
     """Slide 10: H4(a). Measured resting point against the finite-G prediction."""
     df = pd.read_csv(BASE / "h4_a_runs.csv")
     agg = df.groupby(["p0", "beta", "G", "rule", "kl"]).agg(pred=("predicted", "first"), meas=("late_mean", "mean"),
@@ -122,10 +122,10 @@ def s10_h4_fixed_points():
     ax.set(xlabel="predicted $p^*$ (finite-G fixed point)", ylabel="measured resting point",
            title=f"H4: median error {df.error.abs().median():.0e}")
     ax.legend(fontsize=9)
-    save(fig, "s10_h4_fixed_points")
+    save(fig, "h4_fixed_points")
 
 
-def s12_h3_thresholds():
+def h3_thresholds():
     """Slide 12: H3. Step-size thresholds per sharing level, and the shift a single s̄ would need."""
     thr = pd.read_csv(BASE / "h3_thresholds.csv")
     col = pd.read_csv(BASE / "h3_collapse.csv")
@@ -151,10 +151,10 @@ def s12_h3_thresholds():
     ax.set(ylabel="shift needed to line up (decades of s̄)",
            title="One effective step s̄ does not line them up")
     fig.suptitle("H3 as planned fails", y=1.02)
-    save(fig, "s12_h3_thresholds")
+    save(fig, "h3_thresholds")
 
 
-def s15_push():
+def push():
     """Slide 15: the majority's push. T11 branch ratio and the odds law."""
     t11 = pd.read_csv(ANALYSIS / "v3d" / "tables" / "t11_cells.csv")
     odds = pd.read_csv(ANALYSIS / "theory" / "odds_law_runs.csv")
@@ -180,31 +180,10 @@ def s15_push():
                  f"{100 * odds.err_R.abs().median():.2f}%")
     ax.title.set_fontsize(10)
     ax.legend(fontsize=8)
-    save(fig, "s15_push")
+    save(fig, "push")
 
 
-def s16_dose_response():
-    """Slide 16: share of minority prompts absorbed against the majority share (P1, task level)."""
-    text = (ANALYSIS / "v3a" / "P1_TASK_LEVEL.md").read_text(encoding="utf-8")
-    rows = [line for line in text.splitlines() if re.match(r"\| (linear|mlp)/", line)]
-    ms = [1 / 3, 0.5, 0.7, 0.9]
-    fig, ax = plt.subplots(figsize=(6.2, 4.2))
-    for line in rows:
-        cells = [c.strip() for c in line.strip("|").split("|")]
-        arch, rho, opt, update = cells[0].split("/")
-        if update != "expected_full":
-            continue
-        rates = [float(v) for v in cells[3:7]]
-        ax.plot(ms, rates, marker="o", color="#C44E52" if arch == "mlp" else "#4C72B0",
-                ls="-" if opt == "sgd" else "--", alpha=0.85 if rho == "0.9" else 0.5,
-                label=f"{arch}, ρ={rho}, {opt}")
-    ax.set(xlabel="majority share m (1/3 = balanced)", ylabel="minority prompts absorbed",
-           ylim=(-0.03, 1.03), title="P1: more imbalance, more collapse (16/16 cells)")
-    ax.legend(fontsize=7, ncol=2)
-    save(fig, "s16_dose_response")
-
-
-def s17_levers():
+def kl_direction():
     """Slide 17: KL direction as a lever (T17). Minority absorption and majority success against β."""
     df = pd.read_csv(ANALYSIS / "v3g" / "t17_runs.csv")
     none = df[df.kl == "none"]
@@ -225,11 +204,167 @@ def s17_levers():
     for ax in axes:
         ax.legend(fontsize=8)
     fig.suptitle("T17: a KL anchor to the start policy (m = 0.9, ρ = 0.9)", y=1.02)
-    save(fig, "s17_levers")
+    save(fig, "kl_direction")
 
 
-FIGURES = [s03_advantage_gap, s05_ladder, s08_h1_identity, s09_h2_sharing, s10_h4_fixed_points,
-           s12_h3_thresholds, s15_push, s16_dose_response, s17_levers]
+V3O = ANALYSIS / "v3o"
+V3R = ANALYSIS / "v3r"
+ARCH_COLORS = {"linear": "#4C72B0", "mlp": "#C44E52"}
+
+
+def dose_response():
+    """Minority collapse, confirmatory (A1): share of minority prompts absorbed against m, 20 fresh tasks per cell."""
+    df = pd.read_csv(V3O / "a1_cells.csv")
+    ms = [1 / 3, 0.5, 0.7, 0.9]
+    cols = ["rate_m0.333", "rate_m0.5", "rate_m0.7", "rate_m0.9"]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    for _, row in df.iterrows():
+        arch, rho, opt, update = row.cell.split("/")
+        ax = axes[0] if update == "expected_full" else axes[1]
+        ax.plot(ms, row[cols].astype(float), marker="o", color=ARCH_COLORS[arch], ls="-" if opt == "sgd" else "--",
+                alpha=0.9 if rho == "0.9" else 0.45, label=f"{arch}, ρ={rho}, {opt}")
+    for ax, title in zip(axes, ("Exact expected update", "Sampled GRPO (G = 8)")):
+        ax.set(xlabel="majority share m (1/3 = balanced)", title=title, xticks=ms,
+               xticklabels=["1/3", "0.5", "0.7", "0.9"])
+    axes[0].set(ylabel="minority prompts absorbed (median over 20 tasks)", ylim=(-0.03, 1.03))
+    axes[0].legend(fontsize=7, ncol=2, loc="upper left")
+    fig.suptitle("A1 (confirmatory): absorption rises with m in 16/16 cells, on 20 fresh tasks each", y=1.02)
+    save(fig, "dose_response")
+
+
+def harm():
+    """Harm measures: pass@k of the trained policy against the start policy, and coverage, on battery A."""
+    df = pd.read_csv(V3O / "harm_cells.csv")
+    ks = [1, 2, 4, 8, 16, 32, 64]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.3))
+    ax = axes[0]
+    cell = df[(df.grid == "v3_a1") & (df.cell == "linear/0.9/sgd/expected_full")].sort_values("m")
+    start = cell.iloc[0]
+    ax.plot(ks, [start[f"pass{k}_start_all"] for k in ks], "k--", lw=2, label="start policy (uniform)")
+    colors = {0.333: "#55A868", 0.5: "#C4AD66", 0.7: "#DD8452", 0.9: "#C44E52"}
+    for _, row in cell.iterrows():
+        m = round(row.m, 3)
+        ax.plot(ks, [row[f"pass{k}_final_all"] for k in ks], marker="o", color=colors[m],
+                label=f"after GRPO, m = {'1/3' if m < 0.34 else m}")
+    ax.set(xscale="log", xlabel="k", ylabel="pass@k (all prompts)", ylim=(0.3, 1.02),
+           title="pass@k: the start policy overtakes")
+    ax.set_xticks(ks, [str(k) for k in ks])
+    ax.legend(fontsize=8, loc="lower right")
+    ax = axes[1]
+    rows = [("start policy", start["logC_start_all"], "#888888")]
+    for m in (0.333, 0.9):
+        r = cell[cell.m.round(3) == m].iloc[0]
+        rows.append((f"GRPO, m = {'1/3' if m < 0.34 else m}", r["logC_final_all"],
+                     "#C44E52" if m == 0.9 else "#55A868"))
+    a2 = df[df.grid == "v3_a2"].set_index("arm")
+    rows.append(("A2: no KL", a2.loc["none", "logC_final_all"], "#C44E52"))
+    for beta in ("0.03", "0.1", "0.3"):
+        rows.append((f"A2: forward KL β={beta}", a2.loc[f"forward {beta}", "logC_final_all"], "#4C72B0"))
+    a3 = df[df.grid == "v3_a3"].set_index("arm")
+    rows.append(("A3: GRPO", a3.loc["grpo", "logC_final_all"], "#C44E52"))
+    rows.append(("A3: pass@4", a3.loc["passk4", "logC_final_all"], "#8172B3"))
+    names, vals, cols = zip(*rows)
+    y = np.arange(len(rows))[::-1]
+    ax.barh(y, vals, color=cols, alpha=0.85)
+    for yi, v in zip(y, vals):
+        ax.text(v + 0.1, yi, f"{v:.1f}", va="center", fontsize=8)
+    ax.set(yticks=y, yticklabels=names, xlabel="coverage: log10 E[1/p] (lower is better)",
+           title="Coverage (m = 0.9 unless stated)")
+    ax.grid(axis="y", visible=False)
+    fig.subplots_adjust(wspace=0.6)
+    fig.suptitle("Harm on the confirmatory runs (left: linear, ρ = 0.9, exact update, SGD; medians over 20 tasks)",
+                 y=1.02)
+    save(fig, "harm")
+
+
+def two_prompt_phase():
+    """The two-prompt example: outcome over the overlap γ and the majority share m (exact flow to 1e14)."""
+    df = pd.read_csv(ANALYSIS / "theory" / "minimal_example" / "phase.csv")
+    styles = {"never falls": ("#55A868", "o"), "falls and recovers": ("#DD8452", "s"), "stays down": ("#C44E52", "^")}
+    fig, ax = plt.subplots(figsize=(7.4, 4.8))
+    for outcome, (color, marker) in styles.items():
+        d = df[df.outcome == outcome]
+        ax.scatter(d.gamma, d.m, s=10, color=color, marker=marker, label=outcome, alpha=0.85, lw=0)
+    g = np.linspace(0.01, 3, 300)
+    ax.plot(g, (g ** 2 + 0.25) / (g ** 2 + 0.25 + g), "k-", lw=1.5, label="R = 1 (first step falls above it)")
+    ax.axvline(0, color="k", ls=":", lw=1)
+    ax.axvline(1, color="k", ls="--", lw=1)
+    ax.text(-0.48, 0.958, "γ ≤ 0: condition holds", fontsize=8)
+    ax.text(1.04, 0.505, "γ = 1 (α/β for GRPO)", fontsize=8)
+    ax.set(xlabel="overlap γ of the minority's features with the majority's", ylabel="majority share m",
+           ylim=(0.49, 0.975), title="Two prompts, two answers, two weights: three regimes")
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1), markerscale=2)
+    save(fig, "two_prompt_phase")
+
+
+def t30_condition():
+    """T30: the non-negative-interaction condition at full size (block features, one shared coordinate s)."""
+    df = pd.read_csv(V3R / "t30_cells.csv")
+    df = df[(df["update"] == "expected_full") & (df.eta_tilde == 0.5)]
+    colors = {0.333: "#55A868", 0.7: "#DD8452", 0.9: "#C44E52"}
+    xs = sorted(df.s.unique())
+    pos = {s: i for i, s in enumerate(xs)}
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+    for m, g in df.groupby(df.m.round(3)):
+        g = g.sort_values("s")
+        lab = "1/3" if m < 0.34 else m
+        axes[0].plot([pos[s] for s in g.s], g["median"], marker="o", color=colors[m], label=f"m = {lab}")
+        axes[1].plot([pos[s] for s in g.s], g.minority_final, marker="o", color=colors[m], label=f"m = {lab}")
+    for ax in axes:
+        ax.set_xticks(range(len(xs)), [f"{s:g}" for s in xs])
+        ax.set_xlabel("shared feature strength s (s = 0: the condition holds)")
+        ax.axvspan(-0.3, 0.3, color="#55A868", alpha=0.12)
+        ax.legend(fontsize=8)
+    axes[0].set(ylabel="minority prompts absorbed (median)", ylim=(-0.05, 1.05),
+                title="s = 0: nothing falls; break it and collapse returns")
+    axes[1].set(yscale="log", ylabel="final minority success (median)", title="The minority at the end")
+    fig.suptitle("T30: block features, exact update, 20 tasks per point (sampled GRPO gives the same)", y=1.02)
+    save(fig, "t30_condition")
+
+
+def _first_number(cell):
+    try:
+        return float(str(cell).split(" ")[0].replace(",", ""))
+    except ValueError:
+        return np.nan
+
+
+def t31_levers():
+    """T31: every lever in one standard cell, one knob changed, on one yardstick (final minority and majority)."""
+    df = pd.read_csv(V3R / "t31_arms_end.csv")
+    df = df[df.arm != "start policy"].copy()
+    df["mino"] = df.minority.map(_first_number)
+    df["maj"] = df.majority.map(_first_number)
+    families = [("plain", "plain GRPO", "#333333", "X"), ("fixed-reverse", "reverse KL to start", "#C44E52", "o"),
+                ("fixed-forward", "forward KL to start", "#4C72B0", "o"),
+                ("reset-reverse", "resets, reverse KL", "#DD8452", "s"),
+                ("reset-forward", "resets, forward KL", "#8172B3", "s"), ("passk", "pass@k", "#55A868", "^")]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.add_patch(plt.Rectangle((0.9, 0.9), 0.15, 0.15, color="#55A868", alpha=0.18, lw=0))
+    ax.text(0.905, 0.91, "goal", fontsize=9)
+    for prefix, name, color, marker in families:
+        d = df[df.arm.str.startswith(prefix) & ~df.arm.str.contains("mean")]
+        ax.scatter(d.mino, d.maj, color=color, marker=marker, s=45, label=name, alpha=0.85)
+    for arm, text, off in [("fixed-reverse β=1", "reverse KL β=1", (6, -4)),
+                           ("fixed-forward β=0.03", "forward KL β=0.03", (-100, -4)),
+                           ("reset-reverse β=1 N=5000", "resets, ≥ 1,000 steps each", (-40, 10)),
+                           ("passk k=8", "pass@8", (6, -4)), ("passk k=2", "pass@2", (-42, -4)),
+                           ("fixed-forward β=0.3", "forward KL β=0.3", (6, -4))]:
+        r = df[df.arm == arm].iloc[0]
+        ax.annotate(text, (r.mino, r.maj), textcoords="offset points", xytext=off, fontsize=7.5)
+    n_dead = int((df.mino < 1e-3).sum())
+    ax.annotate(f"{n_dead} of {len(df)} arms collapse like plain GRPO\n(weak KL, short resets): minority < 1e-4",
+                (0.0, 1.0), textcoords="data", xytext=(0.03, 0.57), fontsize=8,
+                arrowprops=dict(arrowstyle="->", lw=0.8))
+    ax.set(xlim=(-0.03, 1.05), ylim=(0.4, 1.04), xlabel="final minority success (median, 20 tasks)",
+           ylabel="final majority success (median)",
+           title="T31: one knob each; none reaches the goal in more than 3 of 20 tasks")
+    ax.legend(fontsize=8, loc="lower right")
+    save(fig, "t31_levers")
+
+
+FIGURES = [fig_advantage_gap, ladder, h1_identity, h2_sharing, h4_fixed_points, h3_thresholds, push, dose_response,
+           harm, two_prompt_phase, t30_condition, t31_levers, kl_direction]
 
 
 def main():
