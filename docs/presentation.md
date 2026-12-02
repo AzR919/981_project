@@ -6,6 +6,9 @@ heading, its content, and its figure. Figures are in `figures/out/` (git-ignored
 minutes). `figures/README.md` maps each file to its source.
 Main body: 19 slides. Backup slides at the end answer the questions we expect.
 
+Link to presentation:
+https://docs.google.com/presentation/d/1XCETgm2iLyN5aK9LwKxXzco02L6UHAW0LVeqmNynEVY/edit?usp=sharing
+
 ---
 
 ## Part 1. The question
