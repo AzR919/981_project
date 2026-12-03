@@ -168,19 +168,35 @@ def s15_push():
     ax.set(xlabel="majority share m", ylabel="push ÷ minority's own gain", yscale="log",
            title="Measured (T11): the majority outweighs the minority")
     ax.legend(fontsize=8)
+    plain_log_ticks(ax.yaxis, [0.5, 1, 2, 5, 10, 20])
     ax = axes[1]
-    x = odds.c * odds.m / (1 - odds.m)
+    # The task's realized majority share (share_a), not the grid value m: classes come from a calibrated rule, so
+    # the realized share differs from m by up to 0.07, and using m would put the points a median 7% off the line.
+    x = odds.c * odds.share_a / (1 - odds.share_a)
     for K, h in odds.groupby("K"):
         ax.scatter(x[h.index], h.R, s=8, alpha=0.5, label=f"K = {K}")
     xx = np.logspace(np.log10(x.min()), np.log10(x.max()), 50)
     ax.plot(xx, xx, "k--", lw=1, label="measured = predicted")
-    ax.set(xscale="log", yscale="log", xlabel="predicted c · m/(1−m)  (c from the features, nothing fitted)",
+    ax.set(xscale="log", yscale="log",
+           xlabel="predicted c · m/(1−m)\n(m = each task's actual share; c from features; no fitting)",
            ylabel="measured push ratio R at step 0",
            title=f"Derived: R = c·m/(1−m); {len(odds)} runs, median error "
                  f"{100 * odds.err_R.abs().median():.2f}%")
     ax.title.set_fontsize(10)
+    ax.xaxis.label.set_fontsize(9)
     ax.legend(fontsize=8)
+    plain_log_ticks(ax.xaxis, [0.3, 0.5, 1, 2, 3, 5, 8])
+    plain_log_ticks(ax.yaxis, [0.3, 0.5, 1, 2, 3, 5, 8])
     save(fig, "s15_push")
+
+
+def plain_log_ticks(axis, ticks):
+    """Label a log axis with plain numbers at the given values (matplotlib's 4×10⁰ style labels overlap)."""
+    from matplotlib.ticker import FixedLocator, NullFormatter, NullLocator
+    axis.set_major_locator(FixedLocator(ticks))
+    axis.set_major_formatter(lambda v, _: f"{v:g}")
+    axis.set_minor_locator(NullLocator())
+    axis.set_minor_formatter(NullFormatter())
 
 
 def s16_dose_response():
