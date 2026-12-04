@@ -112,6 +112,7 @@ registered predictions, 19 hold and 3 fail; the failures are named below.
 | Majority-only training raises the minority procedure | Exploratory | +0.25 and +0.26 in all 6 runs | `analysis/llm/C10_SUMMARY.md` |
 | A few unseen problems decline | Exploratory | 8–12 of 300 decline, 1–5 lost | `analysis/llm/C1_C5_SUMMARY.md` |
 | KL removes those declines | Exploratory | 14–26 declines without KL, 0–4 with β ≥ 0.02; forward ≈ reverse; G = 16 settles above G = 4; per-problem fixed points add nothing beyond base success | `analysis/llm/C7_C8_SUMMARY.md` |
+| With confusable prompts (N1: invented-word codes, one cue word, two invented labels) the minority collapses in the LLM too | Exploratory, registered (7 of 8 predictions hold) | m ≥ 0.8: minority below 1e-3 by step 25 in 54/54 GRPO and exact-update runs, on training and held-out codes, while supervised training keeps it at ~1; first-step c = 1.00–1.06 against 1 predicted; word overlap makes no difference | `analysis/llm/N1_SUMMARY.md` |
 | Shared skills explain the transfer (toy test) | Not tested fairly | Neutral shared positions dilute but don't prevent collapse; the test of positive transfer did not apply | `analysis/v3n/SUMMARY.md` |
 
 ## 7. What not to claim
@@ -120,8 +121,8 @@ registered predictions, 19 hold and 3 fail; the failures are named below.
   parameters in general (Schaul et al. 2019, "ray interference"; read before writing the related work).
 - Not "the fall is explained": the fall model is supported out of sample only in the small-step regime.
 - Not "collapse is permanent" in general: it is a plateau whose length grows steeply with feature similarity; effectively permanent (to 1e14) only where γ_min ≥ 1.
-- Not "LLMs are immune": our two small models and GSM8K procedures share most steps; the toy test of that
-  explanation was not fair.
+- Not "LLMs are immune": N1 collapses Qwen2.5-0.5B on confusable codes with a single-token answer. Not "LLMs collapse on real tasks" either: on GSM8K procedures that the model already tells apart and that share most steps (C2, C10) the minority improved. Which of C2's two features protects (separation at the start or shared skills) is not
+  separated: N1 removes both at once.
 - Not "forward KL fixes it": only while the reference still solves the minority (G).
 - Not "reference resets fix it": the registered verdict is "fails" at the 0.9 bar within 100,000 steps. What holds is
   narrower: with enough steps per reset they keep the minority near 0.8 and never let it fall far.
