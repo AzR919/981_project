@@ -8,13 +8,14 @@ and on the held-out codes (200 per class):
   worst-class pass@1 = smallest class mean of p at the end
 Descriptive, no tests.
 
-usage: python llm/harm_n1.py <results dir> [out.md] [--filter substring]
+usage: python llm/harm_n1.py <results dir> [out.md] [--by-arm]
 """
 
 import glob
 import gzip
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
@@ -42,7 +43,8 @@ for f in sorted(glob.glob(os.path.join(root, "*", "*.json.gz"))):
     with gzip.open(f, "rt") as fh:
         r = json.load(fh)
     c, pp = r["config"], r["per_prompt"]
-    key = (c["rule"], c["opt"], c["m"])
+    key = ((re.sub(r"_s\d+$", "", r["name"]),) if "--by-arm" in sys.argv else (c["rule"], c["opt"]))
+    key = key + (c["m"],)
     cells[key].append({"train": measures(pp["train_logp_start"], pp["train_logp_end"], pp["train_cls"]),
                        "held": measures(pp["held_logp_start"], pp["held_logp_end"], pp["held_cls"])})
 
@@ -52,7 +54,8 @@ L = ["# Harm measures, N1 code runs (definitions of analysis/v3o/HARM.md)\n",
      "|---|---|---|---|---|---|---|---|---|---|"]
 med = lambda xs: float(np.median(xs))
 for key in sorted(cells):
-    rule, opt, m = key
+    *arm, m = key
+    rule, opt = (arm[0], "") if len(arm) == 1 else arm
     for s in ("train", "held"):
         rs = [x[s] for x in cells[key]]
         def pk(i):
