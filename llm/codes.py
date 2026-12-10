@@ -80,8 +80,48 @@ def pick_labels(tok, K, seed):
     return labels
 
 
-def make_task(seed, overlap, m, K, n_train, n_held, labels):
-    """Class 0 is the majority (share m of the training codes); classes 1..K-1 split the rest evenly."""
+def choose_labels(a, tok, pol_factory=None):
+    """Labels in class order (class 0 = majority). Default: pick_labels. --labels a,b fixes them; --min-prior p
+    screens every ordered set of single-token candidates (in an order fixed by the seed) on a balanced sample of
+    the task and takes the first whose lowest class-mean base success is >= p (the best one if none reaches it);
+    --swap-labels then reverses the class order. Returns (labels, screen record or None, policy or None)."""
+    import itertools
+    screen, pol = None, None
+    if a.labels:
+        labels = a.labels.split(",")
+        bad = [w for w in labels if len(tok.encode(" " + w, add_special_tokens=False)) != 1]
+        if bad or len(labels) != a.K:
+            raise RuntimeError(f"--labels needs {a.K} single-token words; not single-token: {bad}")
+    elif a.min_prior > 0:
+        single = [w for w in LABEL_CANDIDATES if len(tok.encode(" " + w, add_special_tokens=False)) == 1]
+        cands = list(itertools.permutations(single, a.K))
+        random.Random(2000 + a.seed).shuffle(cands)
+        pol = pol_factory(list(cands[0]))
+        best, tried = None, 0
+        for cand in cands[:a.screen_max]:
+            pol.set_labels(list(cand))
+            t = make_task(a.seed, a.overlap, 1.0 / a.K, a.K, 48 * a.K, 0, list(cand), a.header_rev)
+            means = [v["mean"] for v in class_summary(pol.evaluate(t["train"]), t["train"], a.K).values()]
+            tried += 1
+            if best is None or min(means) > min(best[1]):
+                best = (list(cand), means)
+            if min(means) >= a.min_prior:
+                break
+        labels = best[0]
+        screen = {"tried": tried, "candidates": len(cands), "single_token": single, "class_means": best[1],
+                  "reached": min(best[1]) >= a.min_prior}
+    else:
+        labels = pick_labels(tok, a.K, a.seed)
+    if a.swap_labels:
+        labels = labels[::-1]
+    if pol is not None:
+        pol.set_labels(labels)
+    return labels, screen, pol
+
+
+def make_task(seed, overlap, m, K, n_train, n_held, labels, header_rev=False):
+    """Class 0 is the majority (share m of the training codes); classes 1..K-1 split the rest evenly.
+    The header lists the labels in class order (majority first), or reversed with header_rev."""
     rng = random.Random(seed)
     n_spec = {"high": 0, "mid": 3, "low": FILLER}[overlap]
     words = invented_words(rng, K + 120 + 120 * K, banned=LABEL_CANDIDATES)
@@ -111,7 +151,8 @@ def make_task(seed, overlap, m, K, n_train, n_held, labels):
                 target.append({"code": s, "cls": c})
                 k += 1
     rng.shuffle(train)
-    header = f"Each code is mapped to one of {K} words: " + ", ".join(labels[:-1]) + f" or {labels[-1]}.\n"
+    shown = labels[::-1] if header_rev else labels
+    header = f"Each code is mapped to one of {K} words: " + ", ".join(shown[:-1]) + f" or {shown[-1]}.\n"
     for item in train + held:
         item["prompt"] = header + f"Code: {item['code']}\nWord:"
     return {"cues": cues, "train": train, "held": held, "counts": counts}
@@ -128,8 +169,11 @@ class Policy:
             self.tok.pad_token = self.tok.eos_token
         self.model = AutoModelForCausalLM.from_pretrained(model_name, dtype=dtype_train).to(device)
         self.device = device
+        self.set_labels(labels)
+
+    def set_labels(self, labels):
         self.label_ids = torch.tensor([self.tok.encode(" " + w, add_special_tokens=False)[0] for w in labels],
-                                      device=device)
+                                      device=self.device)
 
     def logp(self, prompts, autocast=True):
         """log pi(label | prompt) over the K labels, shape (B, K), in float32."""
@@ -175,7 +219,7 @@ def kl_term(lp, ref_lp, direction):
     return (ref_lp.exp() * (ref_lp - lp)).sum(-1)
 
 
-def loss_for(policy, batch, a, gen, ref_lp=None):
+def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
     """rule grpo: sampled groups of G labels with advantage a.adv (grpo, rloo_k with a.passk, ...); exact: the
     expected update W_G(p) grad p of the same advantage; sft: cross-entropy. Optional exact KL to ref_lp."""
     lp = policy.logp([x["prompt"] for x in batch])
@@ -194,9 +238,16 @@ def loss_for(policy, batch, a, gen, ref_lp=None):
         r = (y == target[:, None]).double().cpu()
         A = calculate_advantages(r, kind=a.adv, passk=a.passk).to(policy.device, torch.float32)
         loss = -(A * lp.gather(1, y)).mean()
+        if info is not None:
+            mean = r.mean(1)
+            mixed = ((mean > 0) & (mean < 1)).numpy()
+            cls = np.array([x["cls"] for x in batch])
+            info["mixed"] = float(mixed.mean())                      # share of groups with both outcomes
+            info["mixed_minority"] = float(mixed[cls > 0].mean()) if (cls > 0).any() else float("nan")
+            info["mixed_majority"] = float(mixed[cls == 0].mean()) if (cls == 0).any() else float("nan")
     else:
         raise ValueError(a.rule)
-    if a.kl_beta > 0:
+    if a.kl_beta > 0 and kl_on:
         loss = loss + a.kl_beta * kl_term(lp, ref_lp, a.kl_dir).mean()
     return loss
 
@@ -238,12 +289,14 @@ def run_train(a):
     np.random.seed(a.seed)
     dev = "cuda"
     from transformers import AutoTokenizer
-    labels = pick_labels(AutoTokenizer.from_pretrained(a.model), a.K, a.seed)
-    task = make_task(a.seed, a.overlap, a.m, a.K, a.n_train, a.n_held, labels)
-    pol = Policy(a.model, labels, dev)
+    labels, screen, pol = choose_labels(a, AutoTokenizer.from_pretrained(a.model),
+                                        lambda lab: Policy(a.model, lab, dev))
+    task = make_task(a.seed, a.overlap, a.m, a.K, a.n_train, a.n_held, labels, a.header_rev)
+    if pol is None:
+        pol = Policy(a.model, labels, dev)
     params = [p for p in pol.model.parameters() if p.requires_grad]
     if a.opt == "adam":
-        opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0)
+        opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0, eps=a.adam_eps)
     else:
         opt = torch.optim.SGD(params, lr=a.lr)
     gen = torch.Generator(device=dev).manual_seed(a.seed)
@@ -251,9 +304,22 @@ def run_train(a):
     if a.adv != "grpo":
         tags.append(f"{a.adv}{a.passk or ''}")
     if a.kl_beta > 0:
-        tags.append(f"{a.kl_dir}{a.kl_beta:g}" + (f"_reset{a.reset_every}" if a.reset_every else ""))
+        tags.append(f"{a.kl_dir}{a.kl_beta:g}" + (f"_reset{a.reset_every}" if a.reset_every else "")
+                    + (f"_off{a.kl_off_after}" if a.kl_off_after else ""))
     if a.warm_p0 > 0:
         tags.append(f"warm{a.warm_p0:g}")
+    if a.labels:
+        tags.append("lab-" + a.labels.replace(",", "-"))
+    if a.min_prior > 0:
+        tags.append(f"prior{a.min_prior:g}")
+    if a.swap_labels:
+        tags.append("swap")
+    if a.header_rev:
+        tags.append("hrev")
+    if a.adam_eps != 1e-8:
+        tags.append(f"eps{a.adam_eps:g}")
+    if a.steps != 1000:
+        tags.append(f"T{a.steps}")
     name = a.name or "_".join([f"{a.overlap}_m{a.m:g}_{a.rule}_{a.opt}{a.lr:g}"] + tags + [f"s{a.seed}"])
 
     base_snapshot = None
@@ -278,6 +344,8 @@ def run_train(a):
     print(name, "step 0", json.dumps(s0["held"]), flush=True)
     order, pos = [], 0
     rng = random.Random(a.seed)
+    dense_lo, dense_hi = (int(v) for v in a.dense.split(":")) if a.dense else (1, 0)
+    per_step = {"grad_norm": [], "loss": [], "mixed": [], "mixed_minority": [], "mixed_majority": []}
     for step in range(1, a.steps + 1):
         if pos + a.batch > len(order):
             order = list(range(len(task["train"])))
@@ -289,7 +357,8 @@ def run_train(a):
             ref_lp = all_logp(pol, task["train"])          # reference reset: KL to the latest policy
         opt.zero_grad(set_to_none=True)
         rows = ref_lp[[index[id(x)] for x in batch]] if ref_lp is not None else None
-        loss = loss_for(pol, batch, a, gen, rows)
+        info = {}
+        loss = loss_for(pol, batch, a, gen, rows, kl_on=not (a.kl_off_after and step > a.kl_off_after), info=info)
         loss.backward()
         gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
         if not math.isfinite(gn):
@@ -297,16 +366,23 @@ def run_train(a):
             opt.zero_grad(set_to_none=True)
             continue
         opt.step()
-        if step % a.eval_every == 0 or step == a.steps:
+        per_step["grad_norm"].append(gn)
+        per_step["loss"].append(loss.item())
+        for key in ("mixed", "mixed_minority", "mixed_majority"):
+            per_step[key].append(info.get(key))
+        if step % a.eval_every == 0 or step == a.steps or dense_lo <= step <= dense_hi:
             s, lt, lh = snapshot(step)
             s["loss"] = loss.item()
             s["grad_norm"] = gn
             s["seconds"] = time.time() - t0
             log.append(s)
-            if step % (a.eval_every * 10) == 0 or step == a.steps:
+            if step % max(a.eval_every * 10, a.steps // 10) == 0 or step == a.steps:
                 print(name, "step", step, json.dumps(s["held"]), f"{s['seconds']:.0f}s", flush=True)
+    if not any(v is not None for v in per_step["mixed"]):
+        for key in ("mixed", "mixed_minority", "mixed_majority"):
+            del per_step[key]
     result = {"config": vars(a), "name": name, "labels": labels, "cues": task["cues"], "counts": task["counts"],
-              "log": log, "base_before_warm": base_snapshot,
+              "log": log, "per_step": per_step, "label_screen": screen, "base_before_warm": base_snapshot,
               "warm": None if warm is None else {"steps": warm[0], "class_means": warm[1]},
               "per_prompt": {"train_cls": [x["cls"] for x in task["train"]],
                              "held_cls": [x["cls"] for x in task["held"]],
@@ -330,9 +406,11 @@ def run_push(a):
     torch.manual_seed(a.seed)
     dev = "cuda"
     from transformers import AutoTokenizer
-    labels = pick_labels(AutoTokenizer.from_pretrained(a.model), a.K, a.seed)
-    task = make_task(a.seed, a.overlap, 0.5, a.K, a.n_push * a.K, 0, labels)
-    pol = Policy(a.model, labels, dev)
+    labels, screen, pol = choose_labels(a, AutoTokenizer.from_pretrained(a.model),
+                                        lambda lab: Policy(a.model, lab, dev))
+    task = make_task(a.seed, a.overlap, 0.5, a.K, a.n_push * a.K, 0, labels, a.header_rev)
+    if pol is None:
+        pol = Policy(a.model, labels, dev)
     params = [p for p in pol.model.parameters() if p.requires_grad]
     by = {c: [x for x in task["train"] if x["cls"] == c] for c in range(a.K)}
 
@@ -352,7 +430,8 @@ def run_push(a):
                 p.sum().div(n).backward()
         return flat_grad(params)
 
-    res = {"config": vars(a), "labels": labels, "cues": task["cues"], "examples": [x["prompt"] for x in by[0][:2]]}
+    res = {"config": vars(a), "labels": labels, "label_screen": screen, "cues": task["cues"],
+           "examples": [x["prompt"] for x in by[0][:2]]}
     base = {}
     for c in range(a.K):
         lp = pol.evaluate(by[c])
@@ -375,7 +454,9 @@ def run_push(a):
         c_rev = -inter["01"] / inter["00"]
         res["c_reverse"] = c_rev
     os.makedirs(a.out, exist_ok=True)
-    name = f"push_{a.overlap}_s{a.seed}"
+    name = "_".join([f"push_{a.overlap}"] + ([f"K{a.K}"] if a.K != 2 else [])
+                    + ([f"prior{a.min_prior:g}"] if a.min_prior > 0 else [])
+                    + (["swap"] if a.swap_labels else []) + (["hrev"] if a.header_rev else []) + [f"s{a.seed}"])
     with open(os.path.join(a.out, name + ".json"), "w") as f:
         json.dump(res, f, indent=1)
     print(name, json.dumps({k: res[k] for k in ("base", "cos_gradp", "c", "R") if k in res}), flush=True)
@@ -398,6 +479,15 @@ def main():
     p.add_argument("--warm-p0", type=float, default=0.0, help="class-balanced supervised warm start to this success")
     p.add_argument("--warm-lr", type=float, default=1e-6)
     p.add_argument("--warm-max", type=int, default=500)
+    p.add_argument("--kl-off-after", type=int, default=0, help="drop the KL term after this step (0 = keep it)")
+    p.add_argument("--labels", default=None, help="explicit labels in class order, comma-separated")
+    p.add_argument("--min-prior", type=float, default=0.0,
+                   help="screen label sets until every class's base mean success is at least this")
+    p.add_argument("--screen-max", type=int, default=400)
+    p.add_argument("--swap-labels", action="store_true", help="reverse the label-to-class assignment")
+    p.add_argument("--header-rev", action="store_true", help="list the labels in reverse order in the prompt")
+    p.add_argument("--adam-eps", type=float, default=1e-8)
+    p.add_argument("--dense", default=None, help="lo:hi, also evaluate at every step in this range")
     p.add_argument("--opt", default="adam", choices=["adam", "sgd"])
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--steps", type=int, default=1000)
