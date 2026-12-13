@@ -332,6 +332,57 @@ class Lion(torch.optim.Optimizer):
                 m.mul_(b2).add_(p.grad, alpha=1 - b2)
 
 
+def newton_schulz(G, steps=5):
+    """Approximate the orthogonal factor U V^T of G = U S V^T (all singular values pushed to about 1), with the
+    quintic iteration of Muon."""
+    x = G.float()
+    tall = x.size(0) > x.size(1)
+    if tall:
+        x = x.T
+    x = x / (x.norm() + 1e-7)
+    for _ in range(steps):
+        A = x @ x.T
+        x = 3.4445 * x + (-4.7750 * A + 2.0315 * A @ A) @ x
+    return (x.T if tall else x).to(G.dtype)
+
+
+class Muon(torch.optim.Optimizer):
+    """Muon (Jordan et al., 2024) with the RMS-matching scale of Liu et al. (2025). Each hidden weight matrix takes
+    the orthogonalised Nesterov momentum (momentum 0.95), scaled by 0.2 * sqrt(max dim) so that its RMS matches a
+    typical AdamW step; every direction of the matrix moves by the same amount, however small its gradient. The
+    embedding (tied to the output head), norms and biases use AdamW at the same learning rate."""
+
+    def __init__(self, params, lr, momentum=0.95, betas=(0.9, 0.999), eps=1e-8):
+        params = list(params)
+        mat = [p for p in params if p.ndim == 2 and max(p.shape) < 100_000]
+        rest = [p for p in params if not (p.ndim == 2 and max(p.shape) < 100_000)]
+        super().__init__([dict(params=mat, muon=True), dict(params=rest, muon=False)],
+                         dict(lr=lr, momentum=momentum, betas=betas, eps=eps))
+
+    @torch.no_grad()
+    def step(self):
+        for group in self.param_groups:
+            lr = group["lr"]
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                st = self.state[p]
+                if group["muon"]:
+                    m = st.setdefault("m", torch.zeros_like(p))
+                    m.mul_(group["momentum"]).add_(p.grad)
+                    u = newton_schulz(p.grad.add(m, alpha=group["momentum"]))
+                    p.add_(u, alpha=-lr * 0.2 * max(p.shape) ** 0.5)
+                else:
+                    b1, b2 = group["betas"]
+                    st["t"] = st.get("t", 0) + 1
+                    m = st.setdefault("m", torch.zeros_like(p))
+                    v = st.setdefault("v", torch.zeros_like(p))
+                    m.mul_(b1).add_(p.grad, alpha=1 - b1)
+                    v.mul_(b2).addcmul_(p.grad, p.grad, value=1 - b2)
+                    mh, vh = m / (1 - b1 ** st["t"]), v / (1 - b2 ** st["t"])
+                    p.add_(mh / (vh.sqrt() + group["eps"]), alpha=-lr)
+
+
 def make_optimizer(a, params):
     if a.opt == "adam":
         return torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0, eps=a.adam_eps)
@@ -341,6 +392,8 @@ def make_optimizer(a, params):
         return torch.optim.SGD(params, lr=a.lr, momentum=0.9)
     if a.opt == "lion":
         return Lion(params, lr=a.lr)
+    if a.opt == "muon":
+        return Muon(params, lr=a.lr)
     raise ValueError(a.opt)
 
 
@@ -796,7 +849,7 @@ def make_parser():
     p.add_argument("--header-rev", action="store_true", help="list the labels in reverse order in the prompt")
     p.add_argument("--adam-eps", type=float, default=1e-8)
     p.add_argument("--dense", default=None, help="lo:hi, also evaluate at every step in this range")
-    p.add_argument("--opt", default="adam", choices=["adam", "sgd", "sgdm", "lion"])
+    p.add_argument("--opt", default="adam", choices=["adam", "sgd", "sgdm", "lion", "muon"])
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--steps", type=int, default=1000)
     p.add_argument("--batch", type=int, default=64)
