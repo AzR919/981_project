@@ -222,12 +222,14 @@ VERIFIER_HEADER = ("Below is a math problem and a proposed solution. Decide whet
                    "is correct. Answer Yes or No.\n\n")
 
 
-def verifier_prompt(item):
+def verifier_prompt(item, ref=False):
+    """ref: also show the reference final answer (a grader with the answer key; the model then has a skill)."""
+    extra = f"Reference final answer: {item['answer']}\n\n" if ref else ""
     return VERIFIER_HEADER + f"Problem: {item['question']}\n\nProposed solution:\n{item['solution'].strip()}\n\n" \
-                             "Is the final answer correct?\nAnswer:"
+                             + extra + "Is the final answer of the proposed solution correct?\nAnswer:"
 
 
-def make_verifier_task(seed, m, n_train, n_held, pool_path):
+def make_verifier_task(seed, m, n_train, n_held, pool_path, ref=False):
     """N6: a yes/no verifier of GSM8K solutions sampled from the base model and graded by the answer key. Class 0
     ("No", a wrong solution) has share m of the training items, class 1 ("Yes") the rest; at most one item per
     problem. Held-out: n_held items of each class from the test split, one per problem, identical across m."""
@@ -248,7 +250,7 @@ def make_verifier_task(seed, m, n_train, n_held, pool_path):
             for pid in pids[:need[c]]:
                 used.add(pid)
                 x = r.choice(by[c][pid])
-                out.append({"prompt": verifier_prompt(x), "cls": c, "qid": x["id"], "src": pid})
+                out.append({"prompt": verifier_prompt(x, ref), "cls": c, "qid": x["id"], "src": pid})
         r.shuffle(out)
         return out
 
@@ -396,7 +398,7 @@ def run_train(a):
     if a.task == "mcq":
         task = make_mcq_task(a.seed, a.m, a.K, a.n_train, a.n_held, a.pool)
     elif a.task == "verifier":
-        task = make_verifier_task(a.seed, a.m, a.n_train, a.n_held, a.pool)
+        task = make_verifier_task(a.seed, a.m, a.n_train, a.n_held, a.pool, a.verifier_ref)
     else:
         task = make_task(a.seed, a.overlap, a.m, a.K, a.n_train, a.n_held, labels, a.header_rev)
     if pol is None:
@@ -416,6 +418,8 @@ def run_train(a):
     tags = [] if a.K == 2 else [f"K{a.K}"]
     if a.class_weight > 0:
         tags.append(f"cw{a.class_weight:g}")
+    if a.verifier_ref:
+        tags.append("ref")
     if a.adv != "grpo":
         tags.append(f"{a.adv}{a.passk or ''}")
     if a.kl_beta > 0:
@@ -649,6 +653,7 @@ def main():
                    "pools/gsm8k_verifier.json for verifier)")
     p.add_argument("--class-weight", type=float, default=0.0,
                    help="weight each class's loss by count ** -alpha (mean weight 1); 0.5 = inverse square root")
+    p.add_argument("--verifier-ref", action="store_true", help="verifier: show the reference final answer")
     p.add_argument("--push-at", default="", help="steps at which to measure the first-order push during training "
                    "(0 = after any warm start, before RL), comma-separated")
     p.add_argument("--overlap", default="high", choices=["high", "mid", "low"])

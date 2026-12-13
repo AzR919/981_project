@@ -42,7 +42,7 @@ def main():
                     unparsed += 1
                     continue
                 pool.append({"id": f"{q['id']}-{k}", "pid": q["id"], "split": split, "question": q["question"],
-                             "solution": c.text, "parsed": extract_answer(c.text), "correct": bool(r)})
+                             "solution": c.text, "answer": q["answer"], "parsed": extract_answer(c.text), "correct": bool(r)})
                 kept += 1
                 right += int(r)
         stats[split] = {"problems": len(probs), "samples": len(probs) * a.n, "kept": kept, "correct": right,
