@@ -39,7 +39,7 @@ def fmt(v):
 
 
 def name(m, rule="grpo", extra="", s=0, big=False):
-    tags = (["forward0.03"] if extra == "kl" else []) + ([BIG] if big else [])
+    tags = ["K4"] + (["forward0.03"] if extra == "kl" else []) + ([BIG] if big else [])
     return "_".join([f"mcq_m{m:g}_{rule}_adam1e-06"] + tags + [f"s{s}"])
 
 

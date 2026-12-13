@@ -489,7 +489,7 @@ def run_train(a):
 # ----------------------------------------------------------------------------------------------- push
 
 def flat_grad(params):
-    return torch.cat([p.grad.reshape(-1).float() for p in params]).clone()
+    return torch.cat([p.grad.reshape(-1).float().cpu() for p in params])   # on the CPU: K = 4 needs 8 copies
 
 
 def run_push(a):
