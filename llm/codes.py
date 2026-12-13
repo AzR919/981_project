@@ -461,7 +461,7 @@ def run_train(a):
     def measure_push(step):
         push_log[str(step)] = interaction(pol, push_by, a, params)
         r = push_log[str(step)]
-        print(name, "push at step", step, json.dumps({k: r[k] for k in ("c", "R") if k in r}), flush=True)
+        print(name, "push at step", step, json.dumps({k: r[k] for k in ("c", "R", "sign_step") if k in r}), flush=True)
 
     held_cls = torch.tensor([x["cls"] for x in task["held"]])
 
@@ -602,6 +602,12 @@ def interaction(pol, by, a, params):
         res["c"] = -inter["10"] / inter["11"]
         res["R"] = {str(m): res["c"] * m / (1 - m) for m in (0.5, 0.8, 0.9, 0.95)}
         res["c_reverse"] = -inter["01"] / inter["00"]
+        # Adam's first step from a fresh state moves each weight by lr * sign(gradient): the change in each class's
+        # mean success under a sign step on the mixed expected update at share m (no c in this geometry).
+        res["sign_step"] = {}
+        for m in (0.5, 0.8, 0.9, 0.95):
+            step = torch.sign(m * gu[0] + (1 - m) * gu[1])
+            res["sign_step"][str(m)] = {"dA": float(gp[0] @ step), "dB": float(gp[1] @ step)}
     return res
 
 
