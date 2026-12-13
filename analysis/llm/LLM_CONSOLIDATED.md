@@ -250,3 +250,10 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   about 1e-7, always "No"); supervised training on the same labels keeps a working grader. Without the skill GRPO
   collapses at 90%. Every run dips in the first 10 steps; only GRPO fails to recover. Count-based reweighting is not
   a reliable fix. This is the strongest real-world result of the LLM part and belongs in the main report.
+- **R and D** (`RD_SUMMARY.md`, 9 of 12 predictions hold): after GRPO collapsed the minority (about 1e-7), only
+  changes that supply a gradient when no correct sample exists revive it: KL to the pre-RL model, a supervised dose,
+  guided groups (23/24 runs). Balanced batches, larger groups, class weights, KL to the collapsed model and a pass@4
+  switch revive 1/33 (that seed was at 2e-5, not absorbed). On the verifier the collapsed state is an exact fixed
+  point: all advantages are zero. Class weights prevent collapse from the start (3/3 for 10,000 steps) but cannot
+  revive. Over 10x longer runs, 20/21 protected code runs stay protected; the failures are abrupt late collapses
+  (within 100 steps, after thousands of protected steps) in arms without an ongoing anchor. Main report.
