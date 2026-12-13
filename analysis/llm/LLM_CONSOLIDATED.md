@@ -257,3 +257,9 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   point: all advantages are zero. Class weights prevent collapse from the start (3/3 for 10,000 steps) but cannot
   revive. Over 10x longer runs, 20/21 protected code runs stay protected; the failures are abrupt late collapses
   (within 100 steps, after thousands of protected steps) in arms without an ongoing anchor. Main report.
+- **O and K** (`OK_SUMMARY.md`, 10 of 13 predictions hold incl. K7): every optimiser (SGD, momentum SGD, Adam, Adam
+  with large eps, Lion) absorbs the codes minority at 80% and 95% skew (60/60, 0 recover); depth ranges from about
+  1e-6 (SGD, frozen) to 1e-28 (Lion). On the verifier the 90%-skew safety of N6 is Adam-specific: SGD, momentum SGD
+  and Lion collapse it 9/9. Knowledge is a dose: the warm start needed to protect 3/3 rises 20, 30, 40, 40, >40 steps
+  at 70-99% skew with no monotonicity violation; N5's knowledge bars classify 83% of fresh runs; 20 warm steps move
+  the verifier's cliff past 95%. Main report (dose-response table and the Adam caveat on N6).
