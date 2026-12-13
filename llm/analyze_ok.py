@@ -23,7 +23,7 @@ def load(*dirs):
         for f in glob.glob(os.path.join(os.path.expanduser(d), "**", "*.json.gz"), recursive=True):
             with gzip.open(f, "rt") as fh:
                 r = json.load(fh)
-            R[r["name"]] = r
+            R.setdefault(r["name"], r)      # earlier directories win (ok before n6)
     return R
 
 

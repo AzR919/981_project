@@ -139,6 +139,96 @@ Four readings go further than the data. None of them reverses a headline:
    the untrained model's 0.85, and miss 21-51% of correct solutions; KL to the start gives the best grader
    (0.91-0.93)."
 
-## C. Codes revival, optimisers, knowledge dose, Muon
+## C. Codes revival, optimisers, knowledge dose
 
-Pending.
+Muon is reviewed in its own summary.
+
+### Verdict
+
+The numbers hold, but several readings don't. `rd.md` and `ok.md` regenerate byte-identical, and every count
+rechecked matches (23/24, 32/33, 20/21, 60/60, 9/9, 15/15, 45/54, 0 monotonicity violations). The switch logic is
+correct. Five readings go beyond the data:
+
+1. **Optimisers on the verifier.** "Adam is what made 90% safe" is confounded by step size.
+2. **Depth.** "Depth spans 22 orders of magnitude" mostly measures step size, and Lion's drift with zero gradient.
+3. **Late collapse.** It is an Adam event after thousands of zero-gradient steps. It is not evidence that only
+   levers with an ongoing anchor protect.
+4. **Revival.** "Cannot rescue an absorbed minority" is untestable in 1,200 steps at p ≈ 1e-7.
+5. **The 99% cell of K.** "99% needs more than 40 warm steps" is confounded by the warm start memorising only 10
+   minority codes.
+
+### Findings, most damaging first
+
+| # | Claim | What is wrong | Evidence | Severity |
+|---|---|---|---|---|
+| 1 | "On the verifier, Adam is what made 90% safe"; "only Adam keeps it working" | Learning rates were not matched on the verifier. Optimisers that match Adam's speed split: Adam with ε = 1e-3 protects 2/3, Lion 0/3. Only one SGD rate was run | **Checked:** steps until the majority reaches 0.99 at m = 0.9: Adam 6/5/7, Adam ε 7/6/7, Lion 6/4/6, SGD 1/1/1, momentum SGD 2/2/2. Held "Yes" at step 2: about 0.73 under Adam, 0.00 under SGD. Repeats v6 finding 3 | major |
+| 2 | "Depth spans 22 orders of magnitude"; Lion "to the edge of floating point" | Depth is set by step size: SGD's depth is fixed by its first step (the pilot at 1e-3 gave 5e-18). Lion moves on the sign of stale momentum while the gradient is zero (8 nonzero-gradient steps in 3,000). 1e-28 is far from float underflow. The row for momentum SGD is also wrong | Lion m = 0.8 seed 1: log10 minority −5.8 at step 20, −28 at step 1,750, −15 at step 3,000. Momentum SGD lows span 5.8e-10 to 1.2e-5, not "1e-8 to 1e-10" | major |
+| 3 | RD verdict 4: "protection from a term that keeps supplying a gradient held; the arm without an ongoing anchor failed late" | pass@4 and resets supply essentially no gradient after step 1,000 (median norm 0 and 5e-6). Warm start and class weights have no anchor and held 6/6. The single late collapse followed isolated gradient events after about 5,200 zero-gradient steps, when Adam's second moment had decayed: an Adam step after sparse gradients (v6 finding 4). Similar bursts in other runs did no harm | Reverse KL off, seed 2: gradient events at steps 6600, 6725, 6944 (norm 56) and 6951 (norm 160), then 1e-13 and zero gradient for good. Warm 0.9 seed 2 (norms 92-110 at steps 3660-3664) and class weights seed 2 (norms up to 670) survived. Saturated arms have a nonzero gradient in 0.1-0.3% of steps | major |
+| 4 | "Nothing else revives it"; "rebalancing can rescue a minority that is low but not absorbed" | At 1e-7 the no-signal arms received *no update at all*, so the test cannot separate "cannot" from "too slow". 2e-5 counts as absorbed under the registered 1e-3 definition. In seeds 0 and 2, the five no-signal arms are one identical zero-update replay, so 32/33 overstates the independent evidence | 0 nonzero-gradient steps after the switch (seeds 0, 2). Expected correct minority samples over 1,200 steps with balanced batches: 32 × 8 × 1e-7 × 1,200 ≈ 0.03. Seed 1 revived through a chain of 27 single-sample events | major |
+| 5 | K: warm steps needed "rise 20/30/40/40/>40"; "the knowledge measure at 99% is noisy" | At m = 0.99 the warm start sees only 10 minority codes and memorises them, so held-out knowledge falls systematically; this is not noise. Measured in knowledge rather than steps, the bar does not clearly rise with skew | **Checked:** m = 0.99 seed 1, held-out knowledge for w = 0-40: 0.26, 0.40, 0.33, 0.27, 0.19, 0.14, 0.14. The highest knowledge among absorbed runs is 0.67-0.70 at every m. A single bar of 0.72 classifies 46/54, against 45/54 for N5's bars that rise with m | major (99% cell, "rises with skew") |
+| 6 | O "60/60 absorbed, 0 recover"; D "prevent over 10× longer" | After the fall these runs barely update, so a long horizon adds little (v6 finding 1) | Adam m = 0.8 seed 0: 11 nonzero-gradient steps in 3,000; Lion 8 | moderate |
+| 7 | K verifier "2/3 protected after 5 warm steps" | One of the two is a weak grader. Outcomes per seed are not monotone in w | m = 0.95, w = 5, seed 2 ends at "Yes" 0.23 (balanced accuracy 0.61). Seed 2 is protected at w = 5 but absorbed at w = 10 | minor |
+| 8 | "Adam ε fell to 6e-5 and came back to 0.93" | The recovered run is seed 1, which fell to 8.1e-5 | raw logs | minor |
+| 9 | "Momentum SGD deeper than Adam at the matched rate, 3/3" | Seed 1 is a tie | 4.5e-8 vs 4.7e-8 | minor |
+| 10 | "Fell to 2.5e-4 at step 300 under plain GRPO" | Evaluation every 100 steps cannot place the fall after step 250, when KL was switched off | 0.63 at step 200 | minor |
+| 11 | Provenance | `codes.py` changed during the rd sweep (verifier warm-start micro-batching, the skip logic), and ok2 ran at a later commit. The raw configs do not record the commit. PREREG_OK was committed 9 minutes after the verifier pilot launched; its disclosed values match. Predictions 1 and 6 were all but known from the pilots | git log | minor |
+| 12 | Loader | `analyze_ok.py` loaded N6 after ok, so the rows with the same name came from N6 (values differ in the 2nd digit). **Fixed** below | — | minor |
+
+### What held up
+
+- **Tables and counts.** Every table and count regenerates. ok/ok2 hold 213 unique runs.
+- **Switches.** Each R run has exactly one switch at step 300, changing only the intended options. Before the
+  switch, the codes trajectories are identical to the control.
+- **R class weights are truly zero-signal.**
+- **D class weights prevent from the start.** At α = 1 and m = 0.95 the effective class share is 0.5, so the arm
+  amounts to balanced GRPO.
+- **Adam state at the switch** does not explain revival. Gradient norms after the switch are comparable to early
+  training, and only 300 steps passed (inferred, since optimiser state was not saved).
+- **No numerical failure.** There is no NaN or underflow. Logits are computed in bf16, so log-probabilities are
+  quantised by about 0.25-0.5 nats.
+- **The N6 Adam baseline** reproduces at the new commit to 2 significant figures, so the older commit is not a
+  confound.
+- **K monotonicity** holds even per seed.
+
+### Narrower wording to adopt
+
+1. "At the rates we ran, plain and momentum SGD saturate the verifier's majority in 1-2 steps and collapse 'Yes'
+   (6/6). Lion, which matches Adam's speed, also collapses (3/3); Adam with ε = 1e-3 protects 2/3. SGD was not run
+   at a rate matched to Adam, so the 90% safety is shown for Adam-type updates, not shown to be unique to Adam."
+2. "Every optimiser absorbs the minority within the first ~50 steps; how deep it goes depends on step size and, for
+   Lion, on drift with zero gradient." Drop "22 orders" and "edge of floating point".
+3. "In arms that end saturated (warm start, class weights, reverse KL off), the gradient is exactly zero in ≥ 99.7%
+   of steps; 1 of these 9 runs collapsed late, triggered by isolated gradient events after about 5,200
+   zero-gradient steps, consistent with an Adam step after sparse gradients. Forward KL, the only lever with a
+   gradient at most steps, held 6/6. 'Protected at step N' is not 'protected'."
+4. "At p ≈ 1e-7 the no-signal arms received no update in 1,200 steps (expected correct minority samples about
+   0.03), so they could not revive within the horizon. With balanced batches, a seed at 2e-5 revived through a
+   chain of single correct samples."
+5. "At 70-95% skew, the warm steps needed to protect 3/3 rise from 20 to 40. At 99% the warm start on 10 minority
+   codes memorises them and held-out knowledge falls, so that cell measures data scarcity as well as dose.
+   Measured in held-out knowledge, one bar of about 0.72 classifies as well as N5's bars that rise with skew
+   (46 vs 45 of 54)."
+
+## Cross-cutting conclusions (after A, B, C)
+
+1. **Every number reproduces.** No table changes; about 20 small slips are listed above.
+2. **The core mechanism survives, stated more exactly:**
+   - The skew pushes the minority down early, and RL's sampled advantage then gives exactly zero gradient.
+   - From then on nothing moves except through optimiser state.
+   - Several "falls" finish with zero gradient, carried by Adam's momentum: the verifier at m = 0.95 (B3) and the
+     late collapse (C3).
+3. **Claims to drop or narrow:**
+   - "Adam-specific" (C1);
+   - "22 orders of magnitude" (C2);
+   - "ongoing anchor" as the reason for prevention (C3);
+   - "cannot revive" (C4, now "no update within the horizon");
+   - "more damage than supervised" on held-out questions (A1: a stronger prior);
+   - "safe up to 90%" (B1);
+   - "grading skill" (B2: answer matching);
+   - "revived grader" quality (B4);
+   - the 99% cell of K (C5);
+   - K7's registration status (A2).
+4. **Open items that G answers tonight:**
+   - G2 tests A1 per prompt.
+   - G4 tests C3 with 9 seeds, and its gradient logs show whether new late collapses are also sparse-gradient
+     events.
