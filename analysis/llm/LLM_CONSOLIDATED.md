@@ -268,3 +268,4 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   falls between Adam and Lion. Adds the optimiser used to train large models to "every optimiser collapses".
 - **Review v7** (`analysis/review/ADVERSARIAL_v7.md`): all numbers reproduce; about ten readings are narrowed (see its
   cross-cutting conclusions). Where this file and v7 disagree, v7 wins.
+- **G** (`G_SUMMARY.md`, 7 of 14 hold): on multiple choice at m = 0.9, supervised dose and guided groups leave 0 minority training questions stuck (GRPO 50-62%) and revive them after 300 steps; forward KL trades the majority (0.97 → 0.77 at β = 1) for the minority; class weights give the best held-out minority (0.53-0.57) but cannot un-stick 12-19%. A letter-bias correction closes about half of the GRPO-supervised held-out gap; +0.06 to +0.17 remains (3/3), so part of the loss is RL-specific. Late collapse did not replicate in 12 new seeds (pooled 1/9 per arm, both abrupt).
