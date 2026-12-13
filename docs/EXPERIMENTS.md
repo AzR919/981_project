@@ -298,6 +298,8 @@ C2 amendment; `q_00` failed (CUDA fault).
 | **N4** multiple choice, skewed letter | ARC questions with four options (`llm/pools/arc4.json`), policy restricted to A-D; a share m ∈ {0.25, 0.5, 0.7, 0.9, 1.0} of 1,000 training questions have the answer moved to A; 200 test questions shown with the answer at every letter; GRPO, supervised, GRPO + forward KL 0.03; Qwen2.5-0.5B, AdamW 1e-6, 1,000 steps, 3 seeds; first-step push | Literature check and review v6 rank 2: does the collapse reach real questions the model partly knows, does knowledge protect, and does RL lose more than supervised training on the same labels? | 39 (36 runs, 3 push), tag `n4` on 7 GPUs, commit `e618000` | `PREREG_N4.md` | `llm/codes.py --task mcq`, `llm/make_mcq_pool.py`, `llm/jobs/make_n4.py`; `llm/analyze_n4.py` | `analysis/llm/N4_SUMMARY.md`, `n4.md`; raw `~/rlvr-data/n4` | **Dose-dependent, and worse under RL than supervised:** held-out minority 0.60 → 0.67, 0.57, 0.44, 0.24, 0.001 at m = 0.25-1.0 (supervised 0.71, 0.63, 0.56, 0.43). Training questions rewarded for B-D but stuck below 0.01: 5% (balanced), 12%, 21%, 49% of those that started at 0.1 or more under GRPO, 0% under supervised. Confident questions protected to m = 0.7. Forward KL 0.03 rescues training questions, helps held-out little. 5 of 8 predictions hold |
 | C3, C11 | Natural-data rarity (C3); a fix in the LLM (C11) | Planned | – | – | – | – | Not run. C11's gate (P5 pass or a push-down in C10) was never met |
 
+**One consolidated account of the LLM batches (C1–C10, N1–N4)**, with the claims that N3, N4 and review v6 narrowed: `analysis/llm/LLM_CONSOLIDATED.md`.
+
 **Holm over P1–P5** (`analysis/llm/C2_SUMMARY.md`): only P1 holds at 0.05 (adjusted 0.049, or 0.039 with P2's
 registered input).
 
