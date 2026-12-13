@@ -245,3 +245,8 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   and the sign step point down in all 35 distinct runs, including the 18 protected ones). The minority success
   reached decides the outcome, against a bar that rises with m; the outcome is settled within 25 steps. Report the
   odds law as a statement about the first step only.
+- **N6** (`N6_SUMMARY.md`): an RL-trained yes/no verifier of GSM8K solutions. With the reference answer (the model has
+  the skill) GRPO keeps and improves the grader up to 90% wrong solutions, then collapses it at 95% and 99% ("Yes"
+  about 1e-7, always "No"); supervised training on the same labels keeps a working grader. Without the skill GRPO
+  collapses at 90%. Every run dips in the first 10 steps; only GRPO fails to recover. Count-based reweighting is not
+  a reliable fix. This is the strongest real-world result of the LLM part and belongs in the main report.
