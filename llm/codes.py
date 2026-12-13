@@ -533,6 +533,9 @@ def run_train(a):
         tags.append(a.model.split("/")[-1])
     prefix = {"mcq": "mcq", "verifier": "ver"}.get(a.task, a.overlap)
     name = a.name or "_".join([f"{prefix}_m{a.m:g}_{a.rule}_{a.opt}{a.lr:g}"] + tags + [f"s{a.seed}"])
+    if os.path.exists(os.path.join(a.out, name + ".json.gz")):
+        print(name, "already saved: skipped", flush=True)   # a relaunched job list resumes where it stopped
+        return
 
     base_snapshot = None
     warm = None
