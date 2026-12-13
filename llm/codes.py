@@ -313,6 +313,37 @@ def class_summary(logp, items, K):
 
 # ----------------------------------------------------------------------------------------------- train
 
+class Lion(torch.optim.Optimizer):
+    """Lion (Chen et al., 2023): update = sign(b1 m + (1 - b1) g); m <- b2 m + (1 - b2) g. Every weight moves by
+    exactly lr per step: the extreme case of per-coordinate normalisation."""
+
+    def __init__(self, params, lr, betas=(0.9, 0.99)):
+        super().__init__(params, dict(lr=lr, betas=betas))
+
+    @torch.no_grad()
+    def step(self):
+        for group in self.param_groups:
+            b1, b2 = group["betas"]
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                m = self.state[p].setdefault("m", torch.zeros_like(p))
+                p.add_(torch.sign(m.mul(b1).add(p.grad, alpha=1 - b1)), alpha=-group["lr"])
+                m.mul_(b2).add_(p.grad, alpha=1 - b2)
+
+
+def make_optimizer(a, params):
+    if a.opt == "adam":
+        return torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0, eps=a.adam_eps)
+    if a.opt == "sgd":
+        return torch.optim.SGD(params, lr=a.lr)
+    if a.opt == "sgdm":
+        return torch.optim.SGD(params, lr=a.lr, momentum=0.9)
+    if a.opt == "lion":
+        return Lion(params, lr=a.lr)
+    raise ValueError(a.opt)
+
+
 def kl_term(lp, ref_lp, direction):
     """Exact KL over the K labels, per prompt. reverse: KL(pi || ref) (the toy's "reverse"); forward: KL(ref || pi)."""
     if direction == "reverse":
@@ -337,6 +368,10 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
     elif a.rule == "grpo":
         probs = lp.detach().exp()
         y = torch.multinomial(probs, a.G, replacement=True, generator=gen)          # (B, G)
+        if a.guided:
+            # off-policy guidance: in a group with no correct sample, the first sample becomes the correct answer
+            none = (y == target[:, None]).sum(1) == 0
+            y[none, 0] = target[none]
         r = (y == target[:, None]).double().cpu()
         A = calculate_advantages(r, kind=a.adv, passk=a.passk).to(policy.device, torch.float32)
         loss = -(w[:, None] * A * lp.gather(1, y)).mean()
@@ -353,6 +388,9 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
         raise ValueError(a.rule)
     if a.kl_beta > 0 and kl_on:
         loss = loss + a.kl_beta * kl_term(lp, ref_lp, a.kl_dir).mean()
+    if a.sft_dose > 0:
+        minority = (target > 0).float()
+        loss = loss - a.sft_dose * (minority * lp_correct).sum() / len(batch)
     return loss
 
 
@@ -370,6 +408,16 @@ def warm_start(pol, task, a):
     by = {c: [x for x in task["train"] if x["cls"] == c] for c in range(a.K)}
     rng = random.Random(10_000 + a.seed)
     per = max(1, a.batch // a.K)
+    if a.warm_steps > 0:
+        for step in range(a.warm_steps):
+            batch = [x for c in range(a.K) for x in rng.choices(by[c], k=per)]
+            opt.zero_grad(set_to_none=True)
+            lp = pol.logp([x["prompt"] for x in batch])
+            idx = torch.tensor([x["cls"] for x in batch], device=pol.device)
+            (-lp.gather(1, idx[:, None])[:, 0].mean()).backward()
+            opt.step()
+        means = [float(np.exp(pol.evaluate(by[c][:256])).mean()) for c in range(a.K)]
+        return a.warm_steps, means
     for step in range(1, a.warm_max + 1):
         if (step - 1) % 5 == 0:
             means = []
@@ -385,6 +433,30 @@ def warm_start(pol, task, a):
         (-lp.gather(1, idx[:, None])[:, 0].mean()).backward()
         opt.step()
     return a.warm_max, means
+
+
+SWITCHABLE = {"rule", "G", "adv", "passk", "kl_beta", "kl_dir", "kl_ref", "class_weight", "balance", "guided",
+              "sft_dose", "reset_every", "kl_off_after"}
+
+
+def apply_switch(a, task):
+    """Parse a.switch (training options, e.g. "--kl-beta 1 --kl-dir forward --kl-ref start") and apply the ones that
+    differ from the defaults to a. Returns {option: new value}."""
+    import shlex
+    p = make_parser()
+    base = vars(p.parse_args(["train", "--out", "x"]))
+    new = vars(p.parse_args(["train", "--out", "x"] + shlex.split(a.switch)))
+    changed = {k: v for k, v in new.items() if v != base[k]}
+    bad = set(changed) - SWITCHABLE
+    if bad:
+        raise ValueError(f"cannot switch {sorted(bad)}")
+    for k, v in changed.items():
+        setattr(a, k, v)
+    if "class_weight" in changed:
+        w = np.array([max(n, 1) ** -a.class_weight for n in task["counts"]])
+        w *= sum(task["counts"]) / float(np.dot(w, task["counts"]))
+        a.cls_w = torch.tensor(w, device="cuda", dtype=torch.float32)
+    return changed
 
 
 def run_train(a):
@@ -404,10 +476,7 @@ def run_train(a):
     if pol is None:
         pol = Policy(a.model, labels, dev)
     params = [p for p in pol.model.parameters() if p.requires_grad]
-    if a.opt == "adam":
-        opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0, eps=a.adam_eps)
-    else:
-        opt = torch.optim.SGD(params, lr=a.lr)
+    opt = make_optimizer(a, params)
     gen = torch.Generator(device=dev).manual_seed(a.seed)
     a.cls_w = None
     if a.class_weight > 0:
@@ -427,6 +496,21 @@ def run_train(a):
                     + (f"_off{a.kl_off_after}" if a.kl_off_after else ""))
     if a.warm_p0 > 0:
         tags.append(f"warm{a.warm_p0:g}")
+    if a.warm_steps > 0:
+        tags.append(f"ws{a.warm_steps}")
+    if a.balance:
+        tags.append("bal")
+    if a.guided:
+        tags.append("guided")
+    if a.sft_dose > 0:
+        tags.append(f"dose{a.sft_dose:g}")
+    if a.G != 8:
+        tags.append(f"G{a.G}")
+    if a.switch_at:
+        tags.append(f"sw{a.switch_at}-" + "".join(ch for ch in a.switch.replace("--", "").replace(" ", "")
+                                                  .replace("kl-beta", "kl").replace("kl-dir", "")
+                                                  .replace("class-weight", "cw").replace("sft-dose", "dose")
+                                                  if ch.isalnum() or ch in ".-"))
     if a.labels:
         tags.append("lab-" + a.labels.replace(",", "-"))
     if a.min_prior > 0:
@@ -446,13 +530,16 @@ def run_train(a):
 
     base_snapshot = None
     warm = None
-    if a.warm_p0 > 0:
+    if a.warm_p0 > 0 or a.warm_steps > 0:
         base_snapshot = {"train": class_summary(pol.evaluate(task["train"]), task["train"], a.K),
                          "held": class_summary(pol.evaluate(task["held"]), task["held"], a.K)}
         warm = warm_start(pol, task, a)
         print(name, "warm start", warm, flush=True)
     ref_lp = all_logp(pol, task["train"]) if a.kl_beta > 0 else None
+    start_lp = all_logp(pol, task["train"]) if a.switch_at else None     # the model before RL
     index = {id(x): i for i, x in enumerate(task["train"])}
+    by_cls = {c: [x for x in task["train"] if x["cls"] == c] for c in range(a.K)}
+    switch_log = None
     push_steps = {int(v) for v in a.push_at.split(",")} if a.push_at else set()
     push_log = {}
     if push_steps:
@@ -496,12 +583,23 @@ def run_train(a):
     dense_lo, dense_hi = (int(v) for v in a.dense.split(":")) if a.dense else (1, 0)
     per_step = {"grad_norm": [], "loss": [], "mixed": [], "mixed_minority": [], "mixed_majority": []}
     for step in range(1, a.steps + 1):
-        if pos + a.batch > len(order):
-            order = list(range(len(task["train"])))
-            rng.shuffle(order)
-            pos = 0
-        batch = [task["train"][i] for i in order[pos:pos + a.batch]]
-        pos += a.batch
+        if a.switch_at and step == a.switch_at + 1:
+            # change the training rule mid-run (revival tests); the optimiser and its state are kept
+            changed = apply_switch(a, task)
+            if a.kl_beta > 0 and ("kl_beta" in changed or "kl_ref" in changed or ref_lp is None):
+                ref_lp = start_lp if a.kl_ref == "start" else all_logp(pol, task["train"])
+            switch_log = {"step": a.switch_at, "changed": changed}
+            print(name, "switch at", a.switch_at, json.dumps(changed), flush=True)
+        if a.balance:
+            per = a.batch // a.K
+            batch = [x for c in range(a.K) for x in rng.choices(by_cls[c], k=per)]
+        else:
+            if pos + a.batch > len(order):
+                order = list(range(len(task["train"])))
+                rng.shuffle(order)
+                pos = 0
+            batch = [task["train"][i] for i in order[pos:pos + a.batch]]
+            pos += a.batch
         if a.kl_beta > 0 and a.reset_every and step > 1 and (step - 1) % a.reset_every == 0:
             ref_lp = all_logp(pol, task["train"])          # reference reset: KL to the latest policy
         opt.zero_grad(set_to_none=True)
@@ -546,6 +644,7 @@ def run_train(a):
               "log": log, "per_step": per_step, "label_screen": screen, "base_before_warm": base_snapshot,
               "warm": None if warm is None else {"steps": warm[0], "class_means": warm[1]},
               "push": push_log or None,
+              "switch": switch_log,
               "class_weights": a.cls_w,
               "per_prompt": {"train_cls": [x["cls"] for x in task["train"]],
                              "held_cls": [x["cls"] for x in task["held"]],
@@ -643,7 +742,7 @@ def run_push(a):
     print(name, json.dumps({k: res[k] for k in ("base", "cos_gradp", "c", "R") if k in res}), flush=True)
 
 
-def main():
+def make_parser():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["train", "push"])
     p.add_argument("--model", default=MODEL_DEFAULT)
@@ -669,6 +768,16 @@ def main():
     p.add_argument("--warm-p0", type=float, default=0.0, help="class-balanced supervised warm start to this success")
     p.add_argument("--warm-lr", type=float, default=1e-6)
     p.add_argument("--warm-max", type=int, default=500)
+    p.add_argument("--warm-steps", type=int, default=0, help="warm start by exactly this many supervised steps")
+    p.add_argument("--balance", action="store_true", help="draw each batch with equal counts per class")
+    p.add_argument("--guided", action="store_true",
+                   help="GRPO: in a group with no correct sample, make the first sample the correct answer")
+    p.add_argument("--sft-dose", type=float, default=0.0,
+                   help="add this weight times the cross-entropy of the minority items in the batch")
+    p.add_argument("--kl-ref", default="start", choices=["start", "switch"],
+                   help="with --switch-at: KL to the model before RL (start) or at the switch")
+    p.add_argument("--switch-at", type=int, default=0, help="after this step, apply the options in --switch")
+    p.add_argument("--switch", default="", help='training options to switch to, e.g. "--kl-beta 1 --kl-dir forward"')
     p.add_argument("--kl-off-after", type=int, default=0, help="drop the KL term after this step (0 = keep it)")
     p.add_argument("--labels", default=None, help="explicit labels in class order, comma-separated")
     p.add_argument("--min-prior", type=float, default=0.0,
@@ -678,7 +787,7 @@ def main():
     p.add_argument("--header-rev", action="store_true", help="list the labels in reverse order in the prompt")
     p.add_argument("--adam-eps", type=float, default=1e-8)
     p.add_argument("--dense", default=None, help="lo:hi, also evaluate at every step in this range")
-    p.add_argument("--opt", default="adam", choices=["adam", "sgd"])
+    p.add_argument("--opt", default="adam", choices=["adam", "sgd", "sgdm", "lion"])
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--steps", type=int, default=1000)
     p.add_argument("--batch", type=int, default=64)
@@ -692,6 +801,11 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--name", default=None)
     p.add_argument("--out", required=True)
+    return p
+
+
+def main():
+    p = make_parser()
     a = p.parse_args()
     if a.pool is None:
         a.pool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pools",
