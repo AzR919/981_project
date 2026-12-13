@@ -298,8 +298,10 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
         loss = -(A * lp.gather(1, y)).mean()
         if info is not None:
             mean = r.mean(1)
-            mixed = ((mean > 0) & (mean < 1)).numpy()
-            cls = np.array([x["cls"] for x in batch])
+            # accumulate over micro-batches (one call per micro-batch when --train-micro is set)
+            info.setdefault("_mixed", []).extend(((mean > 0) & (mean < 1)).numpy().tolist())
+            info.setdefault("_cls", []).extend(x["cls"] for x in batch)
+            mixed, cls = np.array(info["_mixed"]), np.array(info["_cls"])
             info["mixed"] = float(mixed.mean())                      # share of groups with both outcomes
             info["mixed_minority"] = float(mixed[cls > 0].mean()) if (cls > 0).any() else float("nan")
             info["mixed_majority"] = float(mixed[cls == 0].mean()) if (cls == 0).any() else float("nan")
@@ -432,10 +434,19 @@ def run_train(a):
         if a.kl_beta > 0 and a.reset_every and step > 1 and (step - 1) % a.reset_every == 0:
             ref_lp = all_logp(pol, task["train"])          # reference reset: KL to the latest policy
         opt.zero_grad(set_to_none=True)
-        rows = ref_lp[[index[id(x)] for x in batch]] if ref_lp is not None else None
         info = {}
-        loss = loss_for(pol, batch, a, gen, rows, kl_on=not (a.kl_off_after and step > a.kl_off_after), info=info)
-        loss.backward()
+        kl_on = not (a.kl_off_after and step > a.kl_off_after)
+        mb = a.train_micro if a.train_micro > 0 else len(batch)
+        loss_total = 0.0
+        for i in range(0, len(batch), mb):
+            part = batch[i:i + mb]
+            rows = ref_lp[[index[id(x)] for x in part]] if ref_lp is not None else None
+            loss = loss_for(pol, part, a, gen, rows, kl_on=kl_on, info=info)
+            if mb < len(batch):                      # the losses are means: weight each part by its size
+                loss = loss * (len(part) / len(batch))
+            loss.backward()
+            loss_total += loss.item()
+        loss = torch.tensor(loss_total)
         gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
         if not math.isfinite(gn):
             print(name, "non-finite gradient at step", step, flush=True)
@@ -582,7 +593,9 @@ def main():
     p.add_argument("--n-train", type=int, default=1000)
     p.add_argument("--n-held", type=int, default=200)
     p.add_argument("--n-push", type=int, default=256)
-    p.add_argument("--micro", type=int, default=32)
+    p.add_argument("--micro", type=int, default=32, help="micro-batch of the push mode")
+    p.add_argument("--train-micro", type=int, default=0,
+                   help="split each training batch into parts of this size and accumulate (0 = one pass)")
     p.add_argument("--eval-every", type=int, default=25)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--name", default=None)

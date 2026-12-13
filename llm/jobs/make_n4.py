@@ -7,7 +7,7 @@ import sys
 
 H = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8
 BIG = "--no-big" not in sys.argv
-T = "python llm/codes.py train --task mcq --K 4 --out $OUT"
+T = "python llm/codes.py train --task mcq --K 4 --train-micro 16 --out $OUT"
 GRPO = "--rule grpo --opt adam --lr 1e-6 --dense 1:5"
 SFT = "--rule sft --opt adam --lr 1e-6"
 Q15 = "--model Qwen/Qwen2.5-1.5B-Instruct"
@@ -30,7 +30,7 @@ for s in S:
     for m in (0.5, 0.7, 0.9):
         add(1, f"{T} {GRPO} --kl-beta 0.03 --kl-dir forward --m {m} --seed {s}")
     # D. First-step push between the letters at the base model.
-    add(0.3, f"python llm/codes.py push --task mcq --K 4 --seed {s} --out $OUT")
+    add(0.3, f"python llm/codes.py push --task mcq --K 4 --micro 8 --seed {s} --out $OUT")
     # E. A larger model (descriptive).
     if BIG:
         for m in (0.25, 0.7, 0.9):

@@ -98,6 +98,10 @@ start ahead of A on average (0.63 against 0.59).
    GRPO step on A-questions on the mean success of B-, C- and D-questions is negative in all 9 cells (3 seeds × 3
    letters).
 
+**Amendment 1 (2026-12-12, before any training run).** Block E is dropped: the lab GPUs are RTX 4090s with 24 GB,
+and full fine-tuning of the 1.5B model in fp32 with AdamW needs about 25 GB before activations. It carried no
+prediction. The sweep is 39 jobs (`make_n4.py 8 --no-big`).
+
 What would change the story: if 2 and 4 fail, the code-setting collapse does not reach real questions with a
 skewed key at this scale. If 2 holds and 5 fails, base knowledge does not protect, and the C2/C10 protection came
 from something other than the model's confidence. If 6 fails, the early push is not specific to RL here either.
