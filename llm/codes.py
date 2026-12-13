@@ -401,6 +401,16 @@ def all_logp(policy, items, chunk=256):
                       for i in range(0, len(items), chunk)])
 
 
+def sft_backward(pol, batch, a):
+    """Backward pass of the mean cross-entropy over batch, in micro-batches of a.train_micro (0 = one pass)."""
+    mb = a.train_micro if a.train_micro > 0 else len(batch)
+    for i in range(0, len(batch), mb):
+        part = batch[i:i + mb]
+        lp = pol.logp([x["prompt"] for x in part])
+        idx = torch.tensor([x["cls"] for x in part], device=pol.device)
+        (-lp.gather(1, idx[:, None])[:, 0].sum() / len(batch)).backward()
+
+
 def warm_start(pol, task, a):
     """Class-balanced supervised training until every class's mean success on the training codes reaches a.warm_p0
     (the toy's A5/T23). Returns the number of steps."""
@@ -412,9 +422,7 @@ def warm_start(pol, task, a):
         for step in range(a.warm_steps):
             batch = [x for c in range(a.K) for x in rng.choices(by[c], k=per)]
             opt.zero_grad(set_to_none=True)
-            lp = pol.logp([x["prompt"] for x in batch])
-            idx = torch.tensor([x["cls"] for x in batch], device=pol.device)
-            (-lp.gather(1, idx[:, None])[:, 0].mean()).backward()
+            sft_backward(pol, batch, a)
             opt.step()
         means = [float(np.exp(pol.evaluate(by[c][:256])).mean()) for c in range(a.K)]
         return a.warm_steps, means
@@ -428,9 +436,7 @@ def warm_start(pol, task, a):
                 return step - 1, means
         batch = [x for c in range(a.K) for x in rng.choices(by[c], k=per)]
         opt.zero_grad(set_to_none=True)
-        lp = pol.logp([x["prompt"] for x in batch])
-        idx = torch.tensor([x["cls"] for x in batch], device=pol.device)
-        (-lp.gather(1, idx[:, None])[:, 0].mean()).backward()
+        sft_backward(pol, batch, a)
         opt.step()
     return a.warm_max, means
 
