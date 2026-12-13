@@ -51,6 +51,7 @@ from synthetic_rl.trainer import calculate_advantages  # noqa: E402
 CONS = "bdfgklmnprstvz"
 VOWELS = "aeiou"
 LABEL_CANDIDATES = ["kip", "zun", "mox", "dap", "rul", "fen", "tov", "bix", "lun", "gek", "wop", "sav", "nim", "zat"]
+MODEL_DEFAULT = "Qwen/Qwen2.5-0.5B-Instruct"
 FILLER = 5          # filler words per code; the cue makes 6
 CUE_SLOT = 3
 
@@ -87,6 +88,8 @@ def choose_labels(a, tok, pol_factory=None):
     --swap-labels then reverses the class order. Returns (labels, screen record or None, policy or None)."""
     import itertools
     screen, pol = None, None
+    if a.task == "mcq":
+        return list("ABCD")[:a.K], None, None
     if a.labels:
         labels = a.labels.split(",")
         bad = [w for w in labels if len(tok.encode(" " + w, add_special_tokens=False)) != 1]
@@ -156,6 +159,61 @@ def make_task(seed, overlap, m, K, n_train, n_held, labels, header_rev=False):
     for item in train + held:
         item["prompt"] = header + f"Code: {item['code']}\nWord:"
     return {"cues": cues, "train": train, "held": held, "counts": counts}
+
+
+MCQ_HEADER = "The following is a multiple-choice question. Answer with the letter of the correct option.\n\n"
+
+
+def mcq_prompt(q, options):
+    body = "".join(f"\n{L}. {t}" for L, t in zip("ABCD", options))
+    return MCQ_HEADER + f"Question: {q['question']}{body}\nAnswer:"
+
+
+def load_pool(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def rotations(q, rng, K):
+    """q's options with the correct one at each letter in turn; distractor order drawn once from rng."""
+    wrong = [t for i, t in enumerate(q["options"]) if i != q["answer"]]
+    rng.shuffle(wrong)
+    right = q["options"][q["answer"]]
+    return [wrong[:c] + [right] + wrong[c:] for c in range(K)]
+
+
+def make_mcq_task(seed, m, K, n_train, n_held, pool_path):
+    """N4: real multiple-choice questions (ARC, four options). The class of a prompt is the letter of its correct
+    option; class 0 (A) has share m of the training questions, B-D split the rest. Training questions come from
+    the train and validation splits, one prompt each, correct option moved to the assigned letter. Held-out
+    questions come from the test split, each shown K times with the correct option at every letter (distractor
+    order fixed per question), so the letters are compared on the same questions."""
+    pool = load_pool(pool_path)
+    rng = random.Random(seed)
+    tr_q = rng.sample([q for q in pool if q["split"] != "test"], n_train)
+    te_q = rng.sample([q for q in pool if q["split"] == "test"], n_held)
+    counts = [round(m * n_train)] + [0] * (K - 1)
+    rest = n_train - counts[0]
+    for c in range(1, K):
+        counts[c] = rest // (K - 1) + (1 if c - 1 < rest % (K - 1) else 0)
+    cls = [c for c in range(K) for _ in range(counts[c])]
+    rng.shuffle(cls)
+    train = [{"prompt": mcq_prompt(q, rotations(q, rng, K)[c]), "cls": c, "qid": q["id"], "src": q["src"]}
+             for q, c in zip(tr_q, cls)]
+    hrng = random.Random(7000 + seed)      # held-out prompts identical across m for a seed
+    held = [{"prompt": mcq_prompt(q, opts), "cls": c, "qid": q["id"], "src": q["src"]}
+            for q in te_q for c, opts in enumerate(rotations(q, hrng, K))]
+    return {"cues": None, "train": train, "held": held, "counts": counts}
+
+
+def make_mcq_push_task(seed, K, n, pool_path):
+    """n training-split questions, each in all K rotations: class c = the same questions with the answer at c."""
+    pool = load_pool(pool_path)
+    rng = random.Random(5000 + seed)
+    qs = rng.sample([q for q in pool if q["split"] != "test"], n)
+    items = [{"prompt": mcq_prompt(q, opts), "cls": c, "qid": q["id"]}
+             for q in qs for c, opts in enumerate(rotations(q, rng, K))]
+    return {"cues": None, "train": items, "held": [], "counts": [n] * K}
 
 
 # ----------------------------------------------------------------------------------------------- model
@@ -291,7 +349,10 @@ def run_train(a):
     from transformers import AutoTokenizer
     labels, screen, pol = choose_labels(a, AutoTokenizer.from_pretrained(a.model),
                                         lambda lab: Policy(a.model, lab, dev))
-    task = make_task(a.seed, a.overlap, a.m, a.K, a.n_train, a.n_held, labels, a.header_rev)
+    if a.task == "mcq":
+        task = make_mcq_task(a.seed, a.m, a.K, a.n_train, a.n_held, a.pool)
+    else:
+        task = make_task(a.seed, a.overlap, a.m, a.K, a.n_train, a.n_held, labels, a.header_rev)
     if pol is None:
         pol = Policy(a.model, labels, dev)
     params = [p for p in pol.model.parameters() if p.requires_grad]
@@ -320,7 +381,10 @@ def run_train(a):
         tags.append(f"eps{a.adam_eps:g}")
     if a.steps != 1000:
         tags.append(f"T{a.steps}")
-    name = a.name or "_".join([f"{a.overlap}_m{a.m:g}_{a.rule}_{a.opt}{a.lr:g}"] + tags + [f"s{a.seed}"])
+    if a.model != MODEL_DEFAULT:
+        tags.append(a.model.split("/")[-1])
+    prefix = "mcq" if a.task == "mcq" else a.overlap
+    name = a.name or "_".join([f"{prefix}_m{a.m:g}_{a.rule}_{a.opt}{a.lr:g}"] + tags + [f"s{a.seed}"])
 
     base_snapshot = None
     warm = None
@@ -332,11 +396,23 @@ def run_train(a):
     ref_lp = all_logp(pol, task["train"]) if a.kl_beta > 0 else None
     index = {id(x): i for i, x in enumerate(task["train"])}
 
+    held_cls = torch.tensor([x["cls"] for x in task["held"]])
+
     def snapshot(step):
         lt = pol.evaluate(task["train"])
-        lh = pol.evaluate(task["held"])
-        return {"step": step, "train": class_summary(lt, task["train"], a.K),
-                "held": class_summary(lh, task["held"], a.K)}, lt, lh
+        if a.task == "mcq":
+            # full distribution over the letters: also records where the probability goes (e.g. to A)
+            full = all_logp(pol, task["held"]).double().cpu()
+            lh = full.gather(1, held_cls[:, None])[:, 0].numpy()
+            dist = {str(c): full[held_cls == c].exp().mean(0).tolist() for c in range(a.K)}
+        else:
+            lh = pol.evaluate(task["held"])
+            dist = None
+        s = {"step": step, "train": class_summary(lt, task["train"], a.K),
+             "held": class_summary(lh, task["held"], a.K)}
+        if dist is not None:
+            s["held_dist"] = dist
+        return s, lt, lh
 
     t0 = time.time()
     s0, lt0, lh0 = snapshot(0)
@@ -387,7 +463,11 @@ def run_train(a):
               "per_prompt": {"train_cls": [x["cls"] for x in task["train"]],
                              "held_cls": [x["cls"] for x in task["held"]],
                              "train_logp_start": lt0.tolist(), "held_logp_start": lh0.tolist(),
-                             "train_logp_end": lt.tolist(), "held_logp_end": lh.tolist()},
+                             "train_logp_end": lt.tolist(), "held_logp_end": lh.tolist(),
+                             "train_qid": [x.get("qid") for x in task["train"]],
+                             "held_qid": [x.get("qid") for x in task["held"]],
+                             "train_src": [x.get("src") for x in task["train"]],
+                             "held_src": [x.get("src") for x in task["held"]]},
               "examples": [x["prompt"] for x in task["train"][:3]]}
     os.makedirs(a.out, exist_ok=True)
     with gzip.open(os.path.join(a.out, name + ".json.gz"), "wt") as f:
@@ -408,7 +488,10 @@ def run_push(a):
     from transformers import AutoTokenizer
     labels, screen, pol = choose_labels(a, AutoTokenizer.from_pretrained(a.model),
                                         lambda lab: Policy(a.model, lab, dev))
-    task = make_task(a.seed, a.overlap, 0.5, a.K, a.n_push * a.K, 0, labels, a.header_rev)
+    if a.task == "mcq":
+        task = make_mcq_push_task(a.seed, a.K, a.n_push, a.pool)
+    else:
+        task = make_task(a.seed, a.overlap, 0.5, a.K, a.n_push * a.K, 0, labels, a.header_rev)
     if pol is None:
         pol = Policy(a.model, labels, dev)
     params = [p for p in pol.model.parameters() if p.requires_grad]
@@ -454,7 +537,8 @@ def run_push(a):
         c_rev = -inter["01"] / inter["00"]
         res["c_reverse"] = c_rev
     os.makedirs(a.out, exist_ok=True)
-    name = "_".join([f"push_{a.overlap}"] + ([f"K{a.K}"] if a.K != 2 else [])
+    name = "_".join([f"push_{'mcq' if a.task == 'mcq' else a.overlap}"] + ([f"K{a.K}"] if a.K != 2 else [])
+                    + ([a.model.split("/")[-1]] if a.model != MODEL_DEFAULT else [])
                     + ([f"prior{a.min_prior:g}"] if a.min_prior > 0 else [])
                     + (["swap"] if a.swap_labels else []) + (["hrev"] if a.header_rev else []) + [f"s{a.seed}"])
     with open(os.path.join(a.out, name + ".json"), "w") as f:
@@ -465,7 +549,10 @@ def run_push(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["train", "push"])
-    p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    p.add_argument("--model", default=MODEL_DEFAULT)
+    p.add_argument("--task", default="codes", choices=["codes", "mcq"],
+                   help="codes: invented-word codes (N1-N3); mcq: ARC questions, class = letter of the answer (N4)")
+    p.add_argument("--pool", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "pools", "arc4.json"))
     p.add_argument("--overlap", default="high", choices=["high", "mid", "low"])
     p.add_argument("--m", type=float, default=0.95)
     p.add_argument("--K", type=int, default=2)
