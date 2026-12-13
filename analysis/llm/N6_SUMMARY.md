@@ -1,5 +1,26 @@
 # N6: a yes/no verifier trained with RL on skewed verdicts
 
+> **Corrections after review v7 (`analysis/review/ADVERSARIAL_v7.md` §B and C, 2026-12-13). They override the text
+> below.**
+> - **"Protects up to 90%."** This holds for 500 steps, with Adam. Continued to 3,000 steps, 1 of 3 runs at m = 0.9
+>   collapsed after about 960 steps, triggered by two isolated gradient steps. Muon, Lion, SGD and momentum SGD
+>   collapse the m = 0.9 grader (14/15). Speed is a partial confound for SGD only.
+> - **The skill.** With the reference answer, the task is answer matching: is the solution's final number equal to
+>   the key? It is not RL Tango's reference-free verifier. Without the reference, the 0.5B grader is near chance
+>   (0.53).
+> - **The cliff at 0.95.** At m = 0.95 the GRPO gradient is exactly zero from step 9-10 in 3/3 seeds, while training
+>   "Yes" is still 0.03-0.08. The fall to about 1e-7 happens with no gradient, carried by Adam's momentum. The change
+>   between 0.9 and 0.95 is a race decided in the first dozen steps, not a sharp threshold (3 seeds per side).
+> - **Reweighted runs.** Three reweighted runs collapsed late, not two, between steps 50 and 350. α = 0.5 at m = 0.99
+>   seed 2 was 0.96 at step 300 and 6e-7 at step 350.
+> - **Number slips.**
+>   - c at the start: 0.957 for m = 0.99 seed 1, not "1.17-1.26 everywhere".
+>   - m = 0.99 at step 10: 6.5e-7 to 2.5e-5.
+>   - α = 1: 2.2e-6 at step 200, and 9e-7 at step 300.
+>   - Lows without the reference: 0.011-0.095.
+>   - m = 0.5 seed 0 barely dips (0.855 → 0.84).
+>   - At m = 0.99 there are only 10 "Yes" training items.
+
 All 45 runs finished on 6 GPUs (tag `n6`, commit `a507d17`). Predictions: `analysis/review/PREREG_N6.md`, committed
 before the sweep (smoke outcomes disclosed there). `python llm/analyze_n6.py ~/rlvr-data/n6 analysis/llm/n6.md`
 regenerates the tables. Raw: `~/rlvr-data/n6`. Pool: lab `~/rlvr_results/llm/pools/gsm8k_verifier.json` (sha256 in

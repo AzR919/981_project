@@ -1,5 +1,23 @@
 # R and D: reviving a collapsed minority, and whether protection prevents or only delays
 
+> **Corrections after review v7 (`analysis/review/ADVERSARIAL_v7.md` §B and C, 2026-12-13). They override the text
+> below.**
+> - **"Nothing else revives it."** At about 1e-7 the no-signal arms received *no update at all* in 1,200 steps.
+>   The expected number of correct minority samples was about 0.03. So read "could not revive within the horizon",
+>   not "cannot". The 32/33 count is largely one zero-update replay per seed.
+> - **The balanced-batch revival.** It started from 2e-5, which counts as absorbed under the registered 1e-3
+>   definition. It revived through a chain of 27 single correct samples. Drop "low but not absorbed".
+> - **Prevent vs delay (verdict 4).** The reason given is wrong. pass@4 and resets supply almost no gradient late in
+>   training, and warm starts and class weights held with no anchor. In saturated arms the gradient is exactly zero
+>   in at least 99.7% of steps. The one late collapse followed isolated gradient events after about 5,200
+>   zero-gradient steps: an Adam step after sparse gradients. Forward KL, the only lever with a gradient at most
+>   steps, held 6/6. Keep "protected at step N is not protected"; drop "ongoing anchor" as the explanation.
+> - **Class weights.** At α = 1 and m = 0.95 class weights amount to balanced GRPO (effective class share 0.5).
+> - **Revived graders.** They reach balanced accuracy 0.74-0.90, about the untrained model's 0.85, and miss 21-51%
+>   of correct solutions. KL to the start is the best grader (0.91-0.93). Its "0.85-0.89" is the model's confidence
+>   on "No"; "No" accuracy is 0.98-0.995. "Dose 2/3" is a threshold artefact: the third run ended at 0.489.
+> - **The reverse-KL-off seed 0 dip** cannot be placed after step 250, because evaluation was every 100 steps.
+
 All 92 runs finished on 8 SECB RTX 4090s (tag `rd`, commit `713a4b0`). Predictions: `analysis/review/PREREG_RD.md`,
 committed before the sweep. `python llm/analyze_rd.py ~/rlvr-data/rd > analysis/llm/rd.md` regenerates every table
 and verdict. Raw data: `~/rlvr-data/rd` and `~/rlvr-share/rd_raw.tar.gz`. The 8 runs of the verifier optimiser pilot

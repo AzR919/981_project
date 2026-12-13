@@ -1,5 +1,26 @@
 # O and K: other optimisers, and how much prior knowledge prevents collapse
 
+> **Corrections after review v7 (`analysis/review/ADVERSARIAL_v7.md` §A and C, 2026-12-13). They override the text
+> below.**
+> - **Registration count.** 9 of 12 *registered* predictions hold. K7 (prediction 13) was written after the N4
+>   tables showing the same pattern had been published. Report it as post hoc. It is robust: bootstrap intervals for
+>   the 50% points are 0.09-0.16, 0.30-0.41 and 0.82-0.92.
+> - **Optimisers on the grader.** Learning rates were not speed-matched there: SGD saturates "No" in 1 step and
+>   momentum SGD in 2, against Adam's 5-7. Lion (Adam's speed) and Muon (at rates on both sides of Adam's speed) also
+>   collapse the 90% grader. Adam with ε = 1e-3 protects 2/3. Say "shown for Adam; every other optimiser we ran
+>   collapses it", not "Adam-specific".
+> - **Depth.** Drop "22 orders of magnitude" and "edge of floating point". Depth reflects step size and, for Lion and
+>   Muon, drift with zero gradient. The claim is: every optimiser absorbs, and none recovers. Momentum SGD's lows
+>   span 5.8e-10 to 1.2e-5.
+> - **The K cell at 99%.** The warm start sees only 10 minority codes and memorises them, so held-out knowledge falls
+>   (seed 1: 0.40 → 0.14 from w = 5 to 40). That cell measures data scarcity as well as dose. Measured in held-out
+>   knowledge, one bar of about 0.72 classifies 46/54, as well as N5's bars that rise with m (45/54). Keep "warm steps
+>   needed rise 20 → 40 over 70-95%"; soften "the knowledge bar rises with skew".
+> - **Number slips.**
+>   - K verifier, w = 5: one of the two protected runs is a weak grader ("Yes" 0.23).
+>   - The Adam ε run that recovered is seed 1, which fell to 8.1e-5.
+>   - Momentum SGD vs Adam at the matched rate is a tie in seed 1.
+
 **Runs.** All 213 runs finished on 8 SECB RTX 4090s, under tag `ok` plus tag `ok2`. The 03:00 lab reboot cut off
 two hosts. Their remaining 46 jobs were rerun over all 8 hosts with `llm/jobs/make_ok2.py`; no run was dropped or
 repeated.

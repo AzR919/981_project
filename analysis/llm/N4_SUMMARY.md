@@ -1,5 +1,23 @@
 # N4: real multiple-choice questions with the correct letter skewed toward A
 
+> **Corrections after review v7 (`analysis/review/ADVERSARIAL_v7.md` §A, 2026-12-13). They override the text below.**
+> - **Held-out loss.** The held-out minority loss is probability moved to A. Mass on the wrong B-D letters *falls*
+>   (0.30 → 0.02-0.03 under GRPO at m = 0.9). At equal A-rate, GRPO and supervised training lose the same minority.
+>   Read "GRPO does more damage" as "GRPO learns a stronger label prior". G2 tests this per prompt.
+> - **Stuck training questions.** These are not a place "where the prior does not apply". The prior drives them.
+>   Supervised training cannot get stuck, by construction, so it is a reference, not a control. Measure the trap
+>   against balanced GRPO at the same start success: the skew adds 6-11, 16-20 and 36-48 points at m = 0.5, 0.7 and
+>   0.9. Balanced GRPO already traps 13-15% (5.4-7.4% among questions that started at 0.1 or more), not "about 5%".
+>   The ratio at m = 0.9 is 5.9-10.6× per seed, not "about 10×".
+> - **Number slips.**
+>   - Prediction 7: 0.22-0.32 below the start.
+>   - Supervised A-rate at m = 0.9: 0.47-0.50.
+>   - Confident held-out questions lost at m = 0.9: 0.28-0.60.
+>   - Prediction 1: C drops by 0.10 in seed 2.
+>   - Mean Δ log-odds is dominated by clipping. Medians: confident +11 to +20, weak −12 to −16.
+>   - "No mixed minority groups" means a share of at most 0.0023 on average (maximum 0.095), and the majority's share
+>     is as low.
+
 All 36 training runs finished on 7 GPUs (tag `n4`, commit `e618000`). The first-step push ran for 3 of 3 seeds
 (seed 2 ran out of GPU memory while storing gradients and was rerun as tag `n4push`, commit `66d5724`, after
 moving them to the CPU; its raw file is copied into `~/rlvr-data/n4/secb1010u-b12-push/`).
