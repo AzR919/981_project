@@ -263,3 +263,8 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   and Lion collapse it 9/9. Knowledge is a dose: the warm start needed to protect 3/3 rises 20, 30, 40, 40, >40 steps
   at 70-99% skew with no monotonicity violation; N5's knowledge bars classify 83% of fresh runs; 20 warm steps move
   the verifier's cliff past 95%. Main report (dose-response table and the Adam caveat on N6).
+- **Muon** (`MUON_SUMMARY.md`, 6 of 6 hold): Muon absorbs the codes minority (12/12, none recovers) and collapses the
+  grader at 95% (6/6) and at 90% (5/6, including 2/3 at a rate slower than Adam's), where Adam keeps it 3/3. Depth
+  falls between Adam and Lion. Adds the optimiser used to train large models to "every optimiser collapses".
+- **Review v7** (`analysis/review/ADVERSARIAL_v7.md`): all numbers reproduce; about ten readings are narrowed (see its
+  cross-cutting conclusions). Where this file and v7 disagree, v7 wins.
