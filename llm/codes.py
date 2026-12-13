@@ -90,6 +90,8 @@ def choose_labels(a, tok, pol_factory=None):
     screen, pol = None, None
     if a.task == "mcq":
         return list("ABCD")[:a.K], None, None
+    if a.task == "verifier":
+        return ["No", "Yes"], None, None
     if a.labels:
         labels = a.labels.split(",")
         bad = [w for w in labels if len(tok.encode(" " + w, add_special_tokens=False)) != 1]
@@ -216,6 +218,45 @@ def make_mcq_push_task(seed, K, n, pool_path):
     return {"cues": None, "train": items, "held": [], "counts": [n] * K}
 
 
+VERIFIER_HEADER = ("Below is a math problem and a proposed solution. Decide whether the final answer of the solution "
+                   "is correct. Answer Yes or No.\n\n")
+
+
+def verifier_prompt(item):
+    return VERIFIER_HEADER + f"Problem: {item['question']}\n\nProposed solution:\n{item['solution'].strip()}\n\n" \
+                             "Is the final answer correct?\nAnswer:"
+
+
+def make_verifier_task(seed, m, n_train, n_held, pool_path):
+    """N6: a yes/no verifier of GSM8K solutions sampled from the base model and graded by the answer key. Class 0
+    ("No", a wrong solution) has share m of the training items, class 1 ("Yes") the rest; at most one item per
+    problem. Held-out: n_held items of each class from the test split, one per problem, identical across m."""
+    pool = load_pool(pool_path)
+    rng = random.Random(seed)
+    counts = [round(m * n_train), n_train - round(m * n_train)]
+
+    def pick(split, need, r):
+        by = {0: {}, 1: {}}
+        for x in pool:
+            if x["split"] == split:
+                by[1 if x["correct"] else 0].setdefault(x["pid"], []).append(x)
+        out, used = [], set()
+        for c in (1, 0):                     # the rarer class first, so it gets its problems
+            pids = sorted(p for p in by[c] if p not in used)
+            r.shuffle(pids)
+            assert len(pids) >= need[c], (split, c, len(pids), need[c])
+            for pid in pids[:need[c]]:
+                used.add(pid)
+                x = r.choice(by[c][pid])
+                out.append({"prompt": verifier_prompt(x), "cls": c, "qid": x["id"], "src": pid})
+        r.shuffle(out)
+        return out
+
+    train = pick("train", counts, rng)
+    held = sorted(pick("test", [n_held, n_held], random.Random(7000 + seed)), key=lambda x: x["cls"])
+    return {"cues": None, "train": train, "held": held, "counts": counts}
+
+
 # ----------------------------------------------------------------------------------------------- model
 
 class Policy:
@@ -283,19 +324,20 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
     lp = policy.logp([x["prompt"] for x in batch])
     target = torch.tensor([x["cls"] for x in batch], device=policy.device)
     lp_correct = lp.gather(1, target[:, None])[:, 0]
+    w = a.cls_w[target] if getattr(a, "cls_w", None) is not None else torch.ones_like(lp_correct)
     if a.rule == "sft":
-        loss = -lp_correct.mean()
+        loss = -(w * lp_correct).mean()
     elif a.rule == "exact":
         p = lp_correct.exp()
         W = torch.tensor(advantage_gap(p.detach().double().cpu().numpy(), a.G, a.adv, passk=a.passk),
                          device=policy.device, dtype=torch.float32)
-        loss = -(W * p).mean()
+        loss = -(w * W * p).mean()
     elif a.rule == "grpo":
         probs = lp.detach().exp()
         y = torch.multinomial(probs, a.G, replacement=True, generator=gen)          # (B, G)
         r = (y == target[:, None]).double().cpu()
         A = calculate_advantages(r, kind=a.adv, passk=a.passk).to(policy.device, torch.float32)
-        loss = -(A * lp.gather(1, y)).mean()
+        loss = -(w[:, None] * A * lp.gather(1, y)).mean()
         if info is not None:
             mean = r.mean(1)
             # accumulate over micro-batches (one call per micro-batch when --train-micro is set)
@@ -353,6 +395,8 @@ def run_train(a):
                                         lambda lab: Policy(a.model, lab, dev))
     if a.task == "mcq":
         task = make_mcq_task(a.seed, a.m, a.K, a.n_train, a.n_held, a.pool)
+    elif a.task == "verifier":
+        task = make_verifier_task(a.seed, a.m, a.n_train, a.n_held, a.pool)
     else:
         task = make_task(a.seed, a.overlap, a.m, a.K, a.n_train, a.n_held, labels, a.header_rev)
     if pol is None:
@@ -363,7 +407,15 @@ def run_train(a):
     else:
         opt = torch.optim.SGD(params, lr=a.lr)
     gen = torch.Generator(device=dev).manual_seed(a.seed)
+    a.cls_w = None
+    if a.class_weight > 0:
+        # weight of class c proportional to count_c ** -alpha, scaled so the mean weight over the training set is 1
+        w = np.array([max(n, 1) ** -a.class_weight for n in task["counts"]])
+        w *= sum(task["counts"]) / float(np.dot(w, task["counts"]))
+        a.cls_w = torch.tensor(w, device=dev, dtype=torch.float32)
     tags = [] if a.K == 2 else [f"K{a.K}"]
+    if a.class_weight > 0:
+        tags.append(f"cw{a.class_weight:g}")
     if a.adv != "grpo":
         tags.append(f"{a.adv}{a.passk or ''}")
     if a.kl_beta > 0:
@@ -385,7 +437,7 @@ def run_train(a):
         tags.append(f"T{a.steps}")
     if a.model != MODEL_DEFAULT:
         tags.append(a.model.split("/")[-1])
-    prefix = "mcq" if a.task == "mcq" else a.overlap
+    prefix = {"mcq": "mcq", "verifier": "ver"}.get(a.task, a.overlap)
     name = a.name or "_".join([f"{prefix}_m{a.m:g}_{a.rule}_{a.opt}{a.lr:g}"] + tags + [f"s{a.seed}"])
 
     base_snapshot = None
@@ -397,6 +449,19 @@ def run_train(a):
         print(name, "warm start", warm, flush=True)
     ref_lp = all_logp(pol, task["train"]) if a.kl_beta > 0 else None
     index = {id(x): i for i, x in enumerate(task["train"])}
+    push_steps = {int(v) for v in a.push_at.split(",")} if a.push_at else set()
+    push_log = {}
+    if push_steps:
+        prng = random.Random(5000 + a.seed)
+        push_by = {}
+        for c in range(a.K):
+            items = [x for x in task["train"] if x["cls"] == c]
+            push_by[c] = prng.sample(items, min(a.n_push, len(items)))
+
+    def measure_push(step):
+        push_log[str(step)] = interaction(pol, push_by, a, params)
+        r = push_log[str(step)]
+        print(name, "push at step", step, json.dumps({k: r[k] for k in ("c", "R") if k in r}), flush=True)
 
     held_cls = torch.tensor([x["cls"] for x in task["held"]])
 
@@ -417,6 +482,8 @@ def run_train(a):
         return s, lt, lh
 
     t0 = time.time()
+    if 0 in push_steps:
+        measure_push(0)
     s0, lt0, lh0 = snapshot(0)
     log = [s0]
     print(name, "step 0", json.dumps(s0["held"]), flush=True)
@@ -465,12 +532,17 @@ def run_train(a):
             log.append(s)
             if step % max(a.eval_every * 10, a.steps // 10) == 0 or step == a.steps:
                 print(name, "step", step, json.dumps(s["held"]), f"{s['seconds']:.0f}s", flush=True)
+        if step in push_steps:
+            measure_push(step)
     if not any(v is not None for v in per_step["mixed"]):
         for key in ("mixed", "mixed_minority", "mixed_majority"):
             del per_step[key]
+    a.cls_w = None if a.cls_w is None else a.cls_w.tolist()
     result = {"config": vars(a), "name": name, "labels": labels, "cues": task["cues"], "counts": task["counts"],
               "log": log, "per_step": per_step, "label_screen": screen, "base_before_warm": base_snapshot,
               "warm": None if warm is None else {"steps": warm[0], "class_means": warm[1]},
+              "push": push_log or None,
+              "class_weights": a.cls_w,
               "per_prompt": {"train_cls": [x["cls"] for x in task["train"]],
                              "held_cls": [x["cls"] for x in task["held"]],
                              "train_logp_start": lt0.tolist(), "held_logp_start": lh0.tolist(),
@@ -492,21 +564,10 @@ def flat_grad(params):
     return torch.cat([p.grad.reshape(-1).float().cpu() for p in params])   # on the CPU: K = 4 needs 8 copies
 
 
-def run_push(a):
-    """First-order push at the base model, in SGD geometry, from per-class expected updates."""
-    torch.manual_seed(a.seed)
-    dev = "cuda"
-    from transformers import AutoTokenizer
-    labels, screen, pol = choose_labels(a, AutoTokenizer.from_pretrained(a.model),
-                                        lambda lab: Policy(a.model, lab, dev))
-    if a.task == "mcq":
-        task = make_mcq_push_task(a.seed, a.K, a.n_push, a.pool)
-    else:
-        task = make_task(a.seed, a.overlap, 0.5, a.K, a.n_push * a.K, 0, labels, a.header_rev)
-    if pol is None:
-        pol = Policy(a.model, labels, dev)
-    params = [p for p in pol.model.parameters() if p.requires_grad]
-    by = {c: [x for x in task["train"] if x["cls"] == c] for c in range(a.K)}
+def interaction(pol, by, a, params):
+    """First-order push at the current model, in SGD geometry, from per-class expected GRPO updates: delta[cd] is
+    the change in class c's mean success per unit step on class d's expected update."""
+    dev = pol.device
 
     def grad_of(items, weighted):
         pol.model.zero_grad(set_to_none=True)
@@ -522,31 +583,46 @@ def run_push(a):
                 (W * p).sum().div(n).backward()
             else:
                 p.sum().div(n).backward()
-        return flat_grad(params)
+        g = flat_grad(params)
+        pol.model.zero_grad(set_to_none=True)
+        return g
 
-    res = {"config": vars(a), "labels": labels, "label_screen": screen, "cues": task["cues"],
-           "examples": [x["prompt"] for x in by[0][:2]]}
-    base = {}
+    res = {"base": {}}
     for c in range(a.K):
         lp = pol.evaluate(by[c])
-        base[str(c)] = {"mean_p": float(np.exp(lp).mean()), "min_p": float(np.exp(lp).min())}
-    res["base"] = base
+        res["base"][str(c)] = {"mean_p": float(np.exp(lp).mean()), "min_p": float(np.exp(lp).min()), "n": len(by[c])}
     gp = {c: grad_of(by[c], weighted=False) for c in range(a.K)}       # grad of class-mean success
     gu = {c: grad_of(by[c], weighted=True) for c in range(a.K)}        # class-mean expected GRPO update
-    inter = {}
-    for c in range(a.K):
-        for d in range(a.K):
-            inter[f"{c}{d}"] = float(gp[c] @ gu[d])    # change in class c's mean success per unit step on class d
-    res["delta"] = inter
+    res["delta"] = {f"{c}{d}": float(gp[c] @ gu[d]) for c in range(a.K) for d in range(a.K)}
     res["cos_gradp"] = {f"{c}{d}": float(gp[c] @ gp[d] / (gp[c].norm() * gp[d].norm()))
                         for c in range(a.K) for d in range(a.K) if c < d}
     # Two classes: c = -<grad p_B, u_A> / <grad p_B, u_B>; R(m) = c m / (1 - m).
     if a.K == 2:
-        c_const = -inter["10"] / inter["11"]
-        res["c"] = c_const
-        res["R"] = {str(m): c_const * m / (1 - m) for m in (0.5, 0.8, 0.95)}
-        c_rev = -inter["01"] / inter["00"]
-        res["c_reverse"] = c_rev
+        inter = res["delta"]
+        res["c"] = -inter["10"] / inter["11"]
+        res["R"] = {str(m): res["c"] * m / (1 - m) for m in (0.5, 0.8, 0.9, 0.95)}
+        res["c_reverse"] = -inter["01"] / inter["00"]
+    return res
+
+
+def run_push(a):
+    """First-order push at the base model, in SGD geometry, from per-class expected updates."""
+    torch.manual_seed(a.seed)
+    dev = "cuda"
+    from transformers import AutoTokenizer
+    labels, screen, pol = choose_labels(a, AutoTokenizer.from_pretrained(a.model),
+                                        lambda lab: Policy(a.model, lab, dev))
+    if a.task == "mcq":
+        task = make_mcq_push_task(a.seed, a.K, a.n_push, a.pool)
+    else:
+        task = make_task(a.seed, a.overlap, 0.5, a.K, a.n_push * a.K, 0, labels, a.header_rev)
+    if pol is None:
+        pol = Policy(a.model, labels, dev)
+    params = [p for p in pol.model.parameters() if p.requires_grad]
+    by = {c: [x for x in task["train"] if x["cls"] == c] for c in range(a.K)}
+    res = {"config": vars(a), "labels": labels, "label_screen": screen, "cues": task["cues"],
+           "examples": [x["prompt"] for x in by[0][:2]]}
+    res.update(interaction(pol, by, a, params))
     os.makedirs(a.out, exist_ok=True)
     name = "_".join([f"push_{'mcq' if a.task == 'mcq' else a.overlap}"] + ([f"K{a.K}"] if a.K != 2 else [])
                     + ([a.model.split("/")[-1]] if a.model != MODEL_DEFAULT else [])
@@ -561,9 +637,14 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["train", "push"])
     p.add_argument("--model", default=MODEL_DEFAULT)
-    p.add_argument("--task", default="codes", choices=["codes", "mcq"],
+    p.add_argument("--task", default="codes", choices=["codes", "mcq", "verifier"],
                    help="codes: invented-word codes (N1-N3); mcq: ARC questions, class = letter of the answer (N4)")
-    p.add_argument("--pool", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "pools", "arc4.json"))
+    p.add_argument("--pool", default=None, help="question pool (default: pools/arc4.json for mcq, "
+                   "pools/gsm8k_verifier.json for verifier)")
+    p.add_argument("--class-weight", type=float, default=0.0,
+                   help="weight each class's loss by count ** -alpha (mean weight 1); 0.5 = inverse square root")
+    p.add_argument("--push-at", default="", help="steps at which to measure the first-order push during training "
+                   "(0 = after any warm start, before RL), comma-separated")
     p.add_argument("--overlap", default="high", choices=["high", "mid", "low"])
     p.add_argument("--m", type=float, default=0.95)
     p.add_argument("--K", type=int, default=2)
@@ -601,6 +682,11 @@ def main():
     p.add_argument("--name", default=None)
     p.add_argument("--out", required=True)
     a = p.parse_args()
+    if a.pool is None:
+        a.pool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pools",
+                              "gsm8k_verifier.json" if a.task == "verifier" else "arc4.json")
+    if a.task == "verifier" and a.K != 2:
+        p.error("the verifier task has two classes (--K 2)")
     (run_train if a.mode == "train" else run_push)(a)
 
 
