@@ -27,7 +27,7 @@ matrix's momentum by its nearest orthogonal matrix, so every direction moves by 
 The review found that "only Adam keeps the 90% grader working" was confounded by speed. The SGD runs were much
 faster than Adam.
 
-Muon's two rates bracket Adam's speed on the grader:
+Muon's two rates bracket Adam's speed on the grader (speeds from the 95% pilot runs, seed 0):
 
 | Optimiser | Steps until "No" is at 0.98 | Grader at 90%, absorbed |
 |---|---|---|
