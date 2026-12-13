@@ -122,7 +122,7 @@ one batch, 3 seeds, constructed skew; the training-set result is the cleanest pa
   63–67%. At m = 0.9 confident ones are lost in 28–60%, at m = 1 all.
 - Limits: supervised sees the correct letter, GRPO must sample it (this is the mechanism, but also an information
   difference). Part of the held-out shift is label-prior learning, which supervised also shows. Prediction 1
-  (balanced: every letter up) and the odds-law check (prediction 8; cosines −0.30 to +0.02) failed.
+  (balanced: every letter up) and the odds-law check (prediction 8; 8 of 9 cells negative, cosines −0.34 to +0.02) failed narrowly.
 
 **F5. Levers.** *Moderate: each arm 3 seeds (2 for C7/C8).*
 - Forward KL to the base: protects at every β tried on codes (0 of 24 absorbed; majority 0.995 at β = 0.03,
@@ -231,8 +231,8 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
 
 - P5 gain: `analysis/FINAL_RESULTS.md` says +0.36 to +0.41; `C2_SUMMARY.md` says +0.36 to +0.45 in 15 of 16 main
   runs (one +0.13); +0.36 to +0.41 is the range of the seed reruns.
-- N4 first-step push: `docs/EXPERIMENTS.md` lists 3 push measurements; `N4_SUMMARY.md` and `n4.md` report seed 2
-  missing (rerun as tag `n4push`), so prediction 8 rests on 2 of 3 seeds.
+- N4 first-step push: seed 2 first ran out of memory and was rerun as tag `n4push`; all three seeds are now in
+  `N4_SUMMARY.md` and `n4.md` (prediction 8: 8 of 9 cells negative).
 - N4 trap and dose numbers: `analysis/FINAL_RESULTS.md` and `docs/EXPERIMENTS.md` give seed means (12%, 21%, 49%;
   0.24 at m = 0.9); `N4_SUMMARY.md` gives seed ranges. They agree; quote which one is used.
 - N1 minimum: "4e-8" in `N1_SUMMARY.md` is 4.9e-8 in the raw files (`ADVERSARIAL_v6.md`).

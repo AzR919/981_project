@@ -1,7 +1,8 @@
 # N4: real multiple-choice questions with the correct letter skewed toward A
 
-All 36 training runs finished on 7 GPUs (tag `n4`, commit `e618000`). The first-step push ran for 2 of 3 seeds
-(seed 2 ran out of GPU memory while storing gradients; rerun as tag `n4push` after moving them to the CPU).
+All 36 training runs finished on 7 GPUs (tag `n4`, commit `e618000`). The first-step push ran for 3 of 3 seeds
+(seed 2 ran out of GPU memory while storing gradients and was rerun as tag `n4push`, commit `66d5724`, after
+moving them to the CPU; its raw file is copied into `~/rlvr-data/n4/secb1010u-b12-push/`).
 Predictions: `analysis/review/PREREG_N4.md`, committed before any training run (amendment 1 dropped the 1.5B
 arm before launch). Exploratory. `python llm/analyze_n4.py ~/rlvr-data/n4 analysis/llm/n4.md` regenerates the
 tables. Raw: `~/rlvr-data/n4`, lab `~/rlvr_results/llm/n4/<host>/`.
@@ -30,7 +31,7 @@ questions.
 | 5 | Confident prompts lost less often than weak ones | Holds | 8/9 runs (the ninth is m = 1, where both are lost) |
 | 6 | Supervised beats GRPO on the minority at m = 0.9 | Holds | 0.41, 0.45, 0.42 against 0.22, 0.32, 0.17 |
 | 7 | Forward KL: +0.1 over GRPO and within 0.05 of start | Fails | 0.28, 0.41, 0.29: +0.06 to +0.12 over GRPO but 0.19–0.32 below the start |
-| 8 | A step on A lowers B, C, D at the base model | Fails narrowly (2 of 3 seeds so far) | 5 of 6 cells negative; D in seed 0 is +; cosines −0.30 to +0.02 |
+| 8 | A step on A lowers B, C, D at the base model | Fails narrowly | 8 of 9 cells negative; D in seed 0 is +; cosines −0.34 to +0.02, D near 0 in every seed |
 
 ## Results
 
@@ -91,7 +92,7 @@ example m = 0.9: 0.21–0.39 against 0.09–0.20).
 4. **Forward KL at β = 0.03** keeps most training questions out of the trap but does little for held-out
    minority success. Stronger β was not run.
 5. **The odds-law test is not decisive here**: the first-step cross effects are small relative to each letter's
-   own effect (cosines −0.30 to +0.02), and one cell is positive.
+   own effect (cosines −0.34 to +0.02), and one of nine cells is positive.
 
 ## Caveats
 
@@ -101,4 +102,3 @@ example m = 0.9: 0.21–0.39 against 0.09–0.20).
   is this difference in information, which is exactly the mechanism (no sample of the right answer, no signal).
 - An outcome was seen after registration and before launch: a 40-step smoke run at m = 0.9 moved B from 0.70
   to 0.11.
-- Prediction 8 is reported on 2 of 3 seeds until the rerun lands.
