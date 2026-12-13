@@ -79,7 +79,65 @@ The readings are stronger than the data in three places:
 
 ## B. The verifier (N6 and the verifier arms of R/D)
 
-Pending.
+### Verdict
+
+The numbers are right: `analyze_n6.py` and `analyze_rd.py` reproduce `n6.md` and `rd.md` byte for byte. The
+contrast between supervised training and GRPO at m = 0.95 and 0.99 is solid. The "exact fixed point" holds; it is
+not a switch that failed to apply.
+
+Four readings go further than the data. None of them reverses a headline:
+
+1. "RL protects up to 90%" ignores a late collapse in that same run.
+2. The variant with the reference answer is a number-matching task, not RL Tango's grader.
+3. At m = 0.95 the collapse finishes with the gradient exactly zero, so the "cliff" is a race decided around steps
+   8-12.
+4. The "revived" graders mostly end no better than the untrained model.
+
+### Findings, most damaging first
+
+| # | Claim | What is wrong | Evidence | Severity |
+|---|---|---|---|---|
+| 1 | "RL protects up to 90% skew" (N6_SUMMARY, LLM_CONSOLIDATED, FINAL_RESULTS, EXPERIMENTS) | The D run at m = 0.9 seed 1 is the N6 run continued (bit-identical at shared steps), and it collapsed after about 960 steps. Between steps 700 and 1000 it had only 2 steps with a nonzero gradient (919, 963), each from a single mixed group. The D runs that "held" got their last nonzero gradient at steps 791, 724 and 1400, so running them to 3,000 steps tests nothing beyond that point. O/K adds that only Adam protects at 90% | `per_step.grad_norm`; held "Yes" 0.965 at step 900, 2.4e-9 at step 1000 | major |
+| 2 | "The model has a grading skill"; "the RL Tango failure mode … strongest real-world result" | With `--verifier-ref` the label is exactly "the solution's final number equals the key", and the prompt shows that number. The task is to find the final number and compare. The setting that matches RL Tango (no reference) starts near chance (0.53), so the collapse there destroys a grader that was almost useless already. Whether RL Tango's verifier sees a reference: not verified | `data.py` `reward`/`extract_answer`; `codes.py` `verifier_prompt` | major |
+| 3 | A "cliff" between 0.90 and 0.95; "the early dip is universal; the recovery is what RL lacks" | At m = 0.95 the GRPO gradient is exactly zero from step 9-10 in 3/3 seeds, while training "Yes" is still 0.03-0.08 (**checked**: last nonzero gradient at step 9, 9, 8; training "Yes" at step 10 is 0.083, 0.030, 0.025). The fall to about 1e-7 then happens with zero gradient, carried by optimiser state (Adam's momentum; inferred). At m = 0.9 the lows were similar (0.09-0.11), but minority items kept producing mixed groups. With 3 seeds per side this is a race, not a sharp threshold | per-step gradient norms, training "Yes" | major |
+| 4 | R: "guided groups restore a working grader 3/3 (0.83-0.90)"; "dose 0.1 2/3"; "KL to start, majority dropping to 0.85-0.89" | The base model's balanced accuracy is 0.845 ("Yes" recall 0.945). After revival, "Yes" recall is 0.67-0.79 under guided groups and 0.49-0.76 under the dose, with "No" at 1.000. 3 of 6 guided/dose runs end below the untrained model. "Dose 2/3" is a threshold artefact: the third run ended at 0.489. KL to the start gives the best grader (0.91-0.93); its 0.85-0.89 is mean confidence on "No", while "No" *accuracy* is 0.98-0.995. All 10 training "Yes" items end memorised | `log[*].held.*.below_half`, per-prompt values | major |
+| 5 | "Two reweighted runs recovered then collapsed late, at steps 100-200"; D: "α = 1 seeds 1-2 held to 3,000" | There were three such runs, falling between steps 50 and 350: α = 0.5 at m = 0.99 seed 2 was 0.96 at step 300 and 6e-7 at 350. D α = 1 seed 1 dipped to 0.045 at step 1100 and recovered; the fixed marks in the table hide this | held "Yes" series; `grad_norm` | moderate |
+| 6 | "Exact fixed point" | **Holds.** Every step after the switch in control, balance, α = 1 and pass@4 has gradient norm 0.0 and mixed share 0 (12 runs), and the switch records show it applied. Caveat: the *protected* state is an equally exact zero-gradient state. The small movement in the KL-to-switch arm is a small nonzero gradient (cause unverified) | `switch`, `per_step` | minor |
+| 7 | Numbers and wording | (i) "c at start 1.17-1.26 at every m": m = 0.99 seed 1 is 0.957. (ii) "1e-6 to 3e-5 by step 10" should be 6.5e-7 to 2.5e-5. (iii) P6 mean "3e-7" should be 3.5e-7. (iv) α = 1 "9e-7 by step 200" was 2.2e-6 at 200 and 9e-7 at 300. (v) "0.01-0.09" should be 0.011-0.095. (vi) "Every run dips": m = 0.5 seed 0 dips only 0.855 → 0.84. (vii) RD calls α = 1 seed 0's collapse "early" while N6 calls it "late". (viii) "After thousands of protected steps" is about 900 on the verifier. (ix) PREREG_RD's wording on α = 1 is garbled. (x) m = 0.99 has only 10 "Yes" training items | recomputed | minor |
+
+### What held up
+
+- **Reproduction.** Both tables reproduce exactly.
+- **Data split.**
+  - Counts are [round(1000m), rest], with "No" = wrong; m applies to training only (test is 200/200 in every run).
+  - Train and test share no problem ids and contain no duplicate problems (near-duplicates not checked).
+  - The test set is identical across m and arms within a seed.
+- **Balanced accuracy.** With two labels, p > 0.5 is the argmax, and there are no ties.
+- **Pre-registration timing.**
+  - PREREG_N6 was committed at 20:41; the first result is from 20:56.
+  - PREREG_RD was committed at 23:34; the first result is from 23:36.
+  - Neither was edited afterwards.
+- **Supervised training.** It never has a zero gradient, and it recovers in 6/6 runs.
+- **Verifier no-signal arms.** "15/15 absorbed" is exact.
+
+### Narrower wording to adopt
+
+1. "With the reference answer and Adam, GRPO kept the grader working at m ≤ 0.9 for 500 steps (3/3). Continued to
+   3,000 steps, one of three m = 0.9 runs collapsed after about 960 steps, triggered by two isolated gradient
+   steps; the two that held had stopped receiving any gradient after steps 724-791. Under SGD and Lion the m = 0.9
+   grader collapsed in all runs."
+2. "With the reference answer, grading reduces to checking whether the solution's final number matches the key: an
+   answer-matching grader, closer to reference-based answer checkers than to RL Tango's reference-free verifier.
+   Without the reference, the 0.5B grader is near chance (0.53), and GRPO collapses it at m = 0.9 while supervised
+   training keeps 0.55-0.59."
+3. "At m = 0.95 the GRPO gradient became exactly zero by step 10 in all seeds, while training 'Yes' was still
+   0.03-0.08; the fall to about 1e-7 happened with no gradient, most likely carried by Adam's momentum. At m = 0.9
+   the lows were similar but minority items kept supplying signal. With 3 seeds per side the change between 0.9
+   and 0.95 is a race decided in the first dozen steps, not a sharp threshold."
+4. "After the collapse, guided groups, a 0.1 supervised dose and KL to the pre-RL model brought 'Yes' back (≥ 0.5
+   at step 600 in 3/3, 2/3 (third 0.49) and 3/3). Guided and dose graders reach balanced accuracy 0.74-0.90, around
+   the untrained model's 0.85, and miss 21-51% of correct solutions; KL to the start gives the best grader
+   (0.91-0.93)."
 
 ## C. Codes revival, optimisers, knowledge dose, Muon
 
