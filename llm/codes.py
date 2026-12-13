@@ -617,6 +617,7 @@ def run_train(a):
         print(name, "push at step", step, json.dumps({k: r[k] for k in ("c", "R", "sign_step") if k in r}), flush=True)
 
     held_cls = torch.tensor([x["cls"] for x in task["held"]])
+    held_full = {}      # mcq: log pi over all letters on the test set, first and last snapshot
 
     def snapshot(step):
         lt = pol.evaluate(task["train"])
@@ -625,6 +626,8 @@ def run_train(a):
             full = all_logp(pol, task["held"]).double().cpu()
             lh = full.gather(1, held_cls[:, None])[:, 0].numpy()
             dist = {str(c): full[held_cls == c].exp().mean(0).tolist() for c in range(a.K)}
+            held_full.setdefault("start", full.float().tolist())
+            held_full["end"] = full.float().tolist()
         else:
             lh = pol.evaluate(task["held"])
             dist = None
@@ -715,7 +718,9 @@ def run_train(a):
                              "train_qid": [x.get("qid") for x in task["train"]],
                              "held_qid": [x.get("qid") for x in task["held"]],
                              "train_src": [x.get("src") for x in task["train"]],
-                             "held_src": [x.get("src") for x in task["held"]]},
+                             "held_src": [x.get("src") for x in task["held"]],
+                             "held_logp_all_start": held_full.get("start"),
+                             "held_logp_all_end": held_full.get("end")},
               "examples": [x["prompt"] for x in task["train"][:3]]}
     os.makedirs(a.out, exist_ok=True)
     with gzip.open(os.path.join(a.out, name + ".json.gz"), "wt") as f:
