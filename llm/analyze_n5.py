@@ -116,6 +116,28 @@ def main():
         expl.append(f"{k} > 1 ⇔ absorbed: {sum((x[k] > 1) == x['absorbed'] for x in v)}/{len(v)}")
     v = [x for x in S.values() if "dB100" in x]
     expl.append(f"dB100 < 0 ⇔ absorbed: {sum((x['dB100'] < 0) == x['absorbed'] for x in v)}/{len(v)}")
+    # Distinct runs: the warm start checks its level every 5 steps, so different p0 can stop at the same step and give
+    # the same model (same seed and m): those runs are exact copies. Score once per distinct run.
+    groups = {}
+    for (p0, m, s), x in S.items():
+        groups.setdefault((m, s, x["warm_steps"]), []).append((p0, x))
+    D = [v[0][1] | {"p0s": [p for p, _ in v], "m": k[0], "s": k[1]} for k, v in groups.items()]
+    prot = [x for x in D if not x["absorbed"]]
+    expl.append(f"distinct runs {len(D)} ({n - len(D)} exact copies), absorbed {sum(x['absorbed'] for x in D)}")
+    expl.append(f"distinct: R0 > 1 in {sum(x['R0'] > 1 for x in D)}/{len(D)} (protected {len(prot)}, R0 > 1 in "
+                f"{sum(x['R0'] > 1 for x in prot)}); dB0 < 0 in {sum(x['dB0'] < 0 for x in D)}; dB25 classifies "
+                f"{sum((x['dB25'] < 0) == x['absorbed'] for x in D)}/{len(D)}")
+    settled = sum(not (1e-3 < x["pB25"] < 0.9) for x in D)
+    expl.append(f"training minority at step 25 already below 1e-3 or above 0.9 in {settled}/{len(D)} distinct runs")
+    for m in MS:
+        w = sorted([x for x in D if x["m"] == m and x["warm_steps"] > 0], key=lambda x: x["min_start"])
+        best = max((sum((x["min_start"] >= t) != x["absorbed"] for x in w), t) for t in [x["min_start"] for x in w])
+        expl.append(f"m={m}: held-out minority after the warm start ≥ {best[1]:.3f} ⇔ protected classifies "
+                    f"{best[0]}/{len(w)} warm-started distinct runs; " + ", ".join(
+                        f"{x['min_start']:.2f}{'A' if x['absorbed'] else 'P'}" for x in w))
+    rec = [x for x in D if x["min_low"] < ABS and not x["absorbed"]]
+    expl.append("fell below 1e-3 and recovered: " + (", ".join(f"m={x['m']} s={x['s']} warm {x['p0s']} lowest "
+                                                             f"{x['min_low']:.1e}" for x in rec) or "none"))
     lines.append("## Predictions\n")
     for text, held, detail in res:
         lines.append(f"- **{text}: {'HOLDS' if held else 'FAILS'}.** {detail}")

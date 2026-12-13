@@ -238,3 +238,10 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
 - N1 minimum: "4e-8" in `N1_SUMMARY.md` is 4.9e-8 in the raw files (`ADVERSARIAL_v6.md`).
 - N2/FINAL_RESULTS "every arm that keeps the minority has no crossover" against `ADVERSARIAL_v6.md` finding 9
   (warm 0.9 crosses at k = 32–64 in single seeds).
+
+## Added after this file was written
+
+- **N5** (`N5_SUMMARY.md`): the first-order interaction measured after a warm start does not predict collapse (R > 1
+  and the sign step point down in all 35 distinct runs, including the 18 protected ones). The minority success
+  reached decides the outcome, against a bar that rises with m; the outcome is settled within 25 steps. Report the
+  odds law as a statement about the first step only.
