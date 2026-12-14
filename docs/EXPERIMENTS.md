@@ -104,21 +104,26 @@ from v3d on, the job digest.
   C0, C1, C2 pre-registrations) are the old ones. The old commits are still in the backup tags, and the
   old-to-new map is in PR #8 (`HANDOFF.md`, section 3h).
 
-## Timeline
+## Phases
 
-| Phase | When | What | Batches or tags |
-|---|---|---|---|
-| 1. Pilots | before 2026-11-16 | Small single-seed runs for the proposal and the project guide; Simon's H1 check | guide §7, `run_pilot.py`, `experiments/h1.py` |
-| 2. Milestone tests H1–H5, and stretch goals | 11-20 | The five milestone hypotheses on the synthetic task, then the stretch tests | base, stretch |
-| 3. Four-way review | 11-20 evening | Four AI reviews of milestone, stretch, literature and flaws; claims re-checked | `analysis/review/` |
-| 4. Plan v3: pre-registered P1–P3 and fixes | 11-20 to 11-21 | Minority-class collapse (P1), kick size (P2), predictor (P3), H5 rerun, ablations, pass@k; Phase A re-analyses | v3a, v3b, v3c, Phase A |
-| 5. Mechanism, theory, levers, transformer env | 11-22 to 11-23 | Who pushes whom, threshold in class share, prevention levers (pass@k, KL, group size), Li et al.'s transformer env, junk answers, warm start, late phase; odds law and Lean/SymPy checks | v3d–v3l, theory |
-| 6. Small LLMs | 11-20 to 11-25 | C0 pilot, model probes, census calibration, C1 census (Qwen, Llama), C5 loss drivers, C2 minority procedure, C10 branch test, C9, C7/C8 KL | `llm` tags `c0*`, `c1q`, `q_*`, `r2_*` |
-| 7. Latest: permanence, shared skills, replication, review caveats | 11-23 to 11-24 | Replication of Li, Pandey and Chen; exact long-time flow (T25); shared skills (T26); confirmatory battery A1–A5; caveats G, H, J; theory of the fall | wsw, wsw2, v3m, v3n, v3o, v3p, v3q |
-| 8. After the instructor's feedback | 11-26 | Harm measures on battery A; a two-prompt minimal example; non-negative interactions at full size (T30), a one-knob prevention table with KL reference resets (T31), pass@k over long times (T32) and measured on pass@1 (T33) | `analysis/v3o/HARM.md`, theory, v3r |
+The project is organised in eight phases, each answering the question the previous one left open. The sections
+further down are chronological (by date, numbered 1-8 as before); the last column says where each phase's
+experiments are recorded.
 
-The plan for phases 4–6 is `analysis/review/NEXT_PLAN.md`. The day-by-day record is `HANDOFF.md` in the parent
-folder (not in git).
+| Phase | Question | Experiments (tags) | Result in one line | Sections below |
+|---|---|---|---|---|
+| 1. Checking the published theory | Do GRPO's per-prompt predictions hold in a toy where success is exact? | Pilots; milestone hypotheses H1-H5 and stretch goals (`base`, `stretch`); four-way review | The per-prompt results hold but were already published; our own prediction (one step size decides stability) failed | 1, 2, 3 |
+| 2. Finding the phenomenon | What fails when prompts share parameters? | Plan v3 P1-P3 (`v3a`-`v3c`); confirmatory battery A1-A5 on 20 fresh tasks (`v3o`, `v3q`); harm measures (`analysis/v3o/HARM.md`) | A majority answer class drives a correct minority class to zero; confirmed on fresh tasks; with several attempts the untrained model beats the trained one | 4, 7, 8 |
+| 3. Explaining it | What is the smallest setting that still collapses, and when can it not? | Reversal vs starvation and the break-even ratio (`v3d`, `v3e`); late phase and fall model (`v3l`, theory); permanence (`v3m`); shared skills (`v3n`); two-prompt ladder; non-negative interactions at full size (T30, `v3r`) | Collapse survives every simplification; absent without sharing and when interactions are non-negative | 5, 7, 8 |
+| 4. Preventing it in the toy | Which common fixes work? | pass@k, warm start and reference checks (`v3f`, `v3g`, `v3p`); one-knob table with KL, reference resets, pass@k over long times and on pass@1 (T31-T33, `v3r`) | No fix fully protects within the budget; resets and pass@k keep the minority near 0.6-0.8 at a cost to the majority | 5, 7, 8 |
+| 5. First transfer | Does it carry over to a transformer and to real LLMs? | Li, Pandey and Chen replication (`wsw`, `wsw2`); transformer and LLM-like toy variants (`v3h`-`v3k`); GSM8K census, two procedures, branch test, KL (C0-C10) | Transformer: yes (20/20 seeds). LLMs on GSM8K: no collapse; the majority's updates help the minority | 5, 6, 7 |
+| 6. Forcing it in an LLM, then checking it | Is the LLM immune, or was the maths task protecting it? | Invented codes N1; the toy's levers there N2; adversarial review v6 and 119-run check sweep N3 | Collapses at 80% majority and above; survives smaller steps, label swaps and three labels; the threshold is a band and some falls recover | 6 |
+| 7. Real tasks, prevention and revival | Does it happen on real questions, what prevents it, can it be revived? | Multiple choice with a skewed letter N4; warm start and interaction N5; RL-trained grader N6; revival and prevent-or-delay R/D; optimisers and knowledge dose O/K | Collapse on real content, worse under GRPO than supervised; prior knowledge protects as a dose; only a gradient that does not need a correct sample revives | 6 |
+| 8. Checking phase 7 and closing its gaps | Do phase 7's claims survive review, and do prevention and revival hold on multiple choice? | Adversarial review v7; Muon; G (multiple-choice prevention, revival, letter-corrected accuracy, late collapse over 9 seeds); speed-matched SGD on the grader (`sgdm`); SGD at 95% and 99% (`sgd2`); early dip (post hoc) | Ten phase 7 claims narrowed; on multiple choice a supervised dose or guided groups prevent and revive; about half of RL's held-out loss is the letter prior; Adam is not special on the grader: moderate SGD and Adam steps protect, large or fixed-size steps collapse it | 6 |
+
+Section 6 (small LLMs) holds the GPU work of phases 5-8. The plan for the old phases 4-6 is
+`analysis/review/NEXT_PLAN.md`; the December plans are `analysis/review/GAP_PLAN.md` and the `PREREG_*.md` files.
+The day-by-day record is `HANDOFF.md` in the parent folder (not in git).
 
 Column key for the tables below: **Runs** is the number of jobs in the grid (from `experiments/grids.py`) or
 the number of runs a summary reports. **Code** gives the grid name in `experiments/grids.py` and the branch and
@@ -261,7 +266,7 @@ Pre-registrations are `analysis/review/PREREG_v3d*.md` and `PREREG_T20*.md`; all
 | Optimizer geometry | ℓ2 against ℓ∞ max-margin geometry under SGD and Adam | Does Adam's ℓ∞ geometry explain its recoveries? | T12 runs | `experiments/probe_optimizer_geometry.py` | `analysis/theory/late_time.md` (update), `optimizer_geometry_runs.csv` | Not supported (Adam: 0.60 against 0.62) |
 | Fall model | Reduced class-level ODE for phase 1 (the fall), with six predictions P1–P6 | The outcome is decided during the fall; no theory of it yet | in-sample: v3e, v3g T19, v3j, v3k, v3l; held-out: v3o | `experiments/fall_ode.py`, `experiments/check_fall.py`, `tests/test_fall_ode.py` | `analysis/theory/fall.md`; predictions `analysis/theory/fall_predictions.csv`; held-out rule `analysis/review/PREREG_fall_heldout.md` | `analysis/theory/fall_results.md`, `fall_compare.md`, `fall_compare_heldout.md`, `fall_runs*.csv`. In-sample (fit only): passes every rule in every batch except P1 in v3l (0.799). **Held-out on 1,360 fresh runs:** passes all rules on the KL and warm-start grids; on the P1 grid passes P2–P6 and the threshold check (15/16) but **fails P1 (0.755)** because of large-step runs (η ≥ 3); for η ≤ 1 the depth rank is 0.988 |
 
-## 6. Small LLMs (GPU track, 2026-11-20 to 11-25)
+## 6. Small LLMs (GPU track, 2026-11-20 to 12-14)
 
 Qwen2.5-0.5B-Instruct unless stated; GRPO on GSM8K with our `calculate_advantages`; 8-bit AdamW; one RTX 4090
 per run. Code on `llm-transfer` (merged into `main`): `llm/train.py`, `llm/evaluate.py`, analysis in
@@ -361,12 +366,9 @@ the majority's max-margin direction.
 
 ## Still to do
 
-- ~~Battery A analysis (Holm over 5)~~: done 11-25, all five confirmed.
-- ~~Fall model: in-sample comparison, and held-out test on v3o~~: done 11-25.
-- ~~G/H/J analyses~~: done 11-25.
-- ~~T25: the last stuck task, then the analysis~~: done 11-25.
-- ~~`analysis/FINAL_RESULTS.md`~~: done 11-25, updated 11-26 with batch `v3r`.
-- Upload `v3r_raw.tar.gz` to the Drive folder (see "How to get the raw results").
-- Report outline, figures script, LaTeX skeleton.
-- Team writes, Claude fact-checks.
-- ~~Raw-archive links~~: done 11-25 (Google Drive, access by request).
+- Upload the raw archives in `~/rlvr-share` to the Drive folder: `v3r_raw`, `rd_raw`, `ok_raw`, `muon_raw`, `g_raw`,
+  `sgdm_raw`, `sgd2_raw` (see "How to get the raw results").
+- Report: main text from `analysis/llm/LLM_CONSOLIDATED.md` and `analysis/FINAL_RESULTS.md`; every claim checked
+  against `analysis/review/ADVERSARIAL_v7.md` and the correction blocks at the top of the phase 7 summaries.
+- Limitations to state, not run: one 0.5B model, single-token answers, imposed skew, 3 seeds in most cells, no link
+  back to why GSM8K was safe.
