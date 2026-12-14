@@ -4,6 +4,8 @@
 > - **Held-out loss.** The held-out minority loss is probability moved to A. Mass on the wrong B-D letters *falls*
 >   (0.30 → 0.02-0.03 under GRPO at m = 0.9). At equal A-rate, GRPO and supervised training lose the same minority.
 >   Read "GRPO does more damage" as "GRPO learns a stronger label prior". G2 tests this per prompt.
+> - **m = 1 (2026-12-14, after the publication review; limits in `analysis/LIMITATIONS.md`).** No minority question is rewarded in training at m = 1, so its drop is a held-out effect, not
+>   a trained minority collapsing. Count collapse only for m < 1.
 > - **Stuck training questions.** These are not a place "where the prior does not apply". The prior drives them.
 >   Supervised training cannot get stuck, by construction, so it is a reference, not a control. Measure the trap
 >   against balanced GRPO at the same start success: the skew adds 6-11, 16-20 and 36-48 points at m = 0.5, 0.7 and

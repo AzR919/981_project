@@ -1,5 +1,13 @@
 # G: multiple-choice prevention and revival, the RL-specific share, late collapse with 9 seeds
 
+> **Corrections (2026-12-14, after the publication review; limits in `analysis/LIMITATIONS.md`).**
+> - Read "a gradient that does not need a correct sample" as "a push on the correct answer that does not vanish at
+>   zero success" (supervised dose, guided groups, KL to the pre-RL model). NSR-type rules give a gradient that
+>   shrinks with the probability and stay absorbed (N3, 18/18).
+> - Do not rank the levers for prevention with dose and guided groups on top. Class weights give the best held-out
+>   minority (0.53-0.57); strong forward KL buys its held-out gain by freezing the model (majority 0.74-0.79). Dose
+>   and guided groups are best at un-sticking training questions and at revival.
+
 All 60 runs finished on 8 SECB RTX 4090s (tag `g`). Predictions: `analysis/review/PREREG_G.md`, committed before
 the sweep. `python llm/analyze_g.py ~/rlvr-data/g ~/rlvr-data/n4 ~/rlvr-data/rd > analysis/llm/g.md` regenerates
 the tables. The corrected accuracy of every arm (post hoc, not registered) comes from

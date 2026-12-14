@@ -16,6 +16,12 @@
 > - **Revived graders.** They reach balanced accuracy 0.74-0.90, about the untrained model's 0.85, and miss 21-51%
 >   of correct solutions. KL to the start is the best grader (0.91-0.93). Its "0.85-0.89" is the model's confidence
 >   on "No"; "No" accuracy is 0.98-0.995. "Dose 2/3" is a threshold artefact: the third run ended at 0.489.
+> - **Revival rule, stated precisely (2026-12-14, after the publication review; limits in `analysis/LIMITATIONS.md`).** What revives is a push on the correct answer that does not vanish at
+>   zero success. NSR-type rules give all-wrong groups a gradient, but it shrinks with the probability, and they stay
+>   absorbed (N3, 18/18).
+> - **Late collapses and clipping (2026-12-14, after the publication review; limits in `analysis/LIMITATIONS.md`).** No run clips gradients (`llm/codes.py`, clip at infinity). The late
+>   grader collapse followed unclipped spikes of norm 105 and 405. Treat late collapse as a likely instability until
+>   rerun with clipping.
 > - **The reverse-KL-off seed 0 dip** cannot be placed after step 250, because evaluation was every 100 steps.
 
 All 92 runs finished on 8 SECB RTX 4090s (tag `rd`, commit `713a4b0`). Predictions: `analysis/review/PREREG_RD.md`,

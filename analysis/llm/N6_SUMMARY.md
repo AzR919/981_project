@@ -6,6 +6,8 @@
 >   collapsed after about 960 steps, triggered by two isolated gradient steps. Muon, Lion, SGD and momentum SGD
 >   collapse the m = 0.9 grader (14/15). But plain SGD at lr 3e-6 to 3e-5 protects it (9/9, `SGDM_SUMMARY.md`), so
 >   the 90% protection is not Adam-specific: large steps and fixed-size updates (Lion, Muon) collapse it.
+> - **The late collapse at 90% (2026-12-14, after the publication review; limits in `analysis/LIMITATIONS.md`).** It followed two unclipped gradient spikes (norm 105 at step 918, 405 at
+>   step 962) after a long zero-gradient stretch. No run clips gradients.
 > - **The skill.** With the reference answer, the task is answer matching: is the solution's final number equal to
 >   the key? It is not RL Tango's reference-free verifier. Without the reference, the 0.5B grader is near chance
 >   (0.53).
