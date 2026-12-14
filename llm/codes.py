@@ -411,6 +411,8 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
     target = torch.tensor([x["cls"] for x in batch], device=policy.device)
     lp_correct = lp.gather(1, target[:, None])[:, 0]
     w = a.cls_w[target] if getattr(a, "cls_w", None) is not None else torch.ones_like(lp_correct)
+    if getattr(a, "tango_w", None) is not None:
+        w = w * a.tango_w[target]
     if a.rule == "sft":
         loss = -(w * lp_correct).mean()
     elif a.rule == "exact":
@@ -420,13 +422,21 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
         loss = -(w * W * p).mean()
     elif a.rule == "grpo":
         probs = lp.detach().exp()
-        y = torch.multinomial(probs, a.G, replacement=True, generator=gen)          # (B, G)
-        if a.guided:
+        mu = probs
+        if a.mix_eps > 0:
+            mu = (1 - a.mix_eps) * probs + a.mix_eps / probs.shape[1]                # behaviour policy
+        y = torch.multinomial(mu, a.G, replacement=True, generator=gen)             # (B, G)
+        if a.guided or a.guided_iw:
             # off-policy guidance: in a group with no correct sample, the first sample becomes the correct answer
             none = (y == target[:, None]).sum(1) == 0
             y[none, 0] = target[none]
         r = (y == target[:, None]).double().cpu()
         A = calculate_advantages(r, kind=a.adv, passk=a.passk).to(policy.device, torch.float32)
+        if a.guided_iw:
+            # Guide: the inserted sample is weighted by pi(correct) / pi_guide(correct), with pi_guide(correct) = 1
+            A[none, 0] = A[none, 0] * probs[none, target[none]]
+        if a.mix_eps > 0 and a.mix_is:
+            A = A * (probs.gather(1, y) / mu.gather(1, y))
         loss = -(w[:, None] * A * lp.gather(1, y)).mean()
         if info is not None:
             mean = r.mean(1)
@@ -495,17 +505,18 @@ def warm_start(pol, task, a):
 
 
 SWITCHABLE = {"rule", "G", "adv", "passk", "kl_beta", "kl_dir", "kl_ref", "class_weight", "balance", "guided",
-              "sft_dose", "reset_every", "kl_off_after"}
+              "sft_dose", "reset_every", "kl_off_after", "guided_iw", "mix_eps", "mix_is", "tango"}
 
 
 def apply_switch(a, task):
-    """Parse a.switch (training options, e.g. "--kl-beta 1 --kl-dir forward --kl-ref start") and apply the ones that
-    differ from the defaults to a. Returns {option: new value}."""
+    """Parse a.switch (training options, e.g. "--kl-beta 1 --kl-dir forward --kl-ref start") and apply every option
+    it names, also one set back to its default (e.g. "--adv grpo"). Returns {option: new value}."""
     import shlex
     p = make_parser()
-    base = vars(p.parse_args(["train", "--out", "x"]))
+    for act in p._actions:
+        act.default = argparse.SUPPRESS             # parse only the options given explicitly
     new = vars(p.parse_args(["train", "--out", "x"] + shlex.split(a.switch)))
-    changed = {k: v for k, v in new.items() if v != base[k]}
+    changed = {k: v for k, v in new.items() if k not in ("mode", "out")}
     bad = set(changed) - SWITCHABLE
     if bad:
         raise ValueError(f"cannot switch {sorted(bad)}")
@@ -565,6 +576,20 @@ def run_train(a):
         tags.append(f"dose{a.sft_dose:g}")
     if a.G != 8:
         tags.append(f"G{a.G}")
+    if a.guided_iw:
+        tags.append("guidediw")
+    if a.mix_eps > 0:
+        tags.append(f"mix{a.mix_eps:g}" + ("is" if a.mix_is else ""))
+    if a.tango:
+        tags.append("tango")
+    if a.class_p:
+        tags.append("cp" + a.class_p.replace(":", "-"))
+    if a.dyn_sample:
+        tags.append("dyn")
+    if a.rollout_mult > 1:
+        tags.append(f"ro{a.rollout_mult}c{a.clip_low:g}-{a.clip_high:g}")
+    if a.batch != 64:
+        tags.append(f"B{a.batch}")
     if a.switch_at:
         tags.append(f"sw{a.switch_at}-" + "".join(ch for ch in a.switch.replace("--", "").replace(" ", "")
                                                   .replace("kl-beta", "kl").replace("kl-dir", "")
@@ -643,10 +668,104 @@ def run_train(a):
     s0, lt0, lh0 = snapshot(0)
     log = [s0]
     print(name, "step 0", json.dumps(s0["held"]), flush=True)
-    order, pos = [], 0
+    st = {"order": [], "pos": 0, "ema": None}
     rng = random.Random(a.seed)
+    cp = [float(v) for v in a.class_p.split(":")] if a.class_p else None
+
+    def draw(step, n):
+        """The next n training items (same random stream as before suite L for the existing options)."""
+        if cp is not None:
+            p0 = cp[0] if len(cp) == 1 else cp[0] + (cp[1] - cp[0]) * min(step / cp[2], 1.0)
+            out = []
+            for _ in range(n):
+                c = 0 if rng.random() < p0 else (1 if a.K == 2 else rng.randrange(1, a.K))
+                out.append(rng.choice(by_cls[c]))
+            return out
+        if a.balance:
+            per = n // a.K
+            return [x for c in range(a.K) for x in rng.choices(by_cls[c], k=per)]
+        if st["pos"] + n > len(st["order"]):
+            st["order"] = list(range(len(task["train"])))
+            rng.shuffle(st["order"])
+            st["pos"] = 0
+        out = [task["train"][i] for i in st["order"][st["pos"]:st["pos"] + n]]
+        st["pos"] += n
+        return out
+
+    def update_tango(batch):
+        """RL Tango: class weights 1/sqrt(EMA of the per-batch class counts), mean 1 over this batch."""
+        cnt = np.bincount([x["cls"] for x in batch], minlength=a.K).astype(float)
+        st["ema"] = cnt if st["ema"] is None else 0.8 * st["ema"] + 0.2 * cnt
+        wc = 1.0 / np.sqrt(np.maximum(st["ema"], 1.0))
+        wc *= len(batch) / float(np.dot(wc, cnt))
+        a.tango_w = torch.tensor(wc, device=dev, dtype=torch.float32)
+
+    def dapo_step(step, kl_on):
+        """DAPO: dynamic sampling (drop groups with equal rewards, draw more prompts) and/or a rollout batch of
+        a.rollout_mult mini-batches, one optimiser step each, with the clipped ratio (clip-higher). The loss is the
+        mean over the samples of the mini-batch (token-level; every answer is one token)."""
+        need = a.batch * a.rollout_mult
+        kept, drawn, tries = [], 0, 0
+        chunk = a.train_micro * 4 if a.train_micro > 0 else a.batch
+        while len(kept) < need and tries < a.dyn_max * a.rollout_mult:
+            items = draw(step, a.batch)
+            tries += 1
+            drawn += len(items)
+            lp_old = all_logp(pol, items, chunk=chunk)
+            tgt = torch.tensor([x["cls"] for x in items], device=dev)
+            y = torch.multinomial(lp_old.exp(), a.G, replacement=True, generator=gen)
+            r = (y == tgt[:, None]).double().cpu()
+            A = calculate_advantages(r, kind=a.adv, passk=a.passk).to(dev, torch.float32)
+            mean = r.mean(1)
+            keep = ((mean > 0) & (mean < 1)) if a.dyn_sample else torch.ones(len(items), dtype=torch.bool)
+            for j in torch.nonzero(keep).flatten().tolist():
+                kept.append((items[j], y[j], A[j], lp_old[j].gather(0, y[j])))
+            if not a.dyn_sample and len(kept) >= need:
+                break
+        kept = kept[:need]
+        if a.tango:
+            update_tango([e[0] for e in kept] or items)
+        gn, loss_total, n_opt = float("nan"), 0.0, 0
+        for k in range(0, len(kept), a.batch):
+            mbatch = kept[k:k + a.batch]
+            opt.zero_grad(set_to_none=True)
+            mb = a.train_micro if a.train_micro > 0 else len(mbatch)
+            for i in range(0, len(mbatch), mb):
+                part = mbatch[i:i + mb]
+                items = [e[0] for e in part]
+                lp = pol.logp([x["prompt"] for x in items])
+                y = torch.stack([e[1] for e in part])
+                A = torch.stack([e[2] for e in part])
+                old = torch.stack([e[3] for e in part])
+                tgt = torch.tensor([x["cls"] for x in items], device=dev)
+                w = a.cls_w[tgt] if a.cls_w is not None else torch.ones(len(items), device=dev)
+                if a.tango_w is not None:
+                    w = w * a.tango_w[tgt]
+                ratio = (lp.gather(1, y) - old).exp()
+                pg = -torch.min(ratio * A, ratio.clamp(1 - a.clip_low, 1 + a.clip_high) * A)
+                loss = (w[:, None] * pg).sum() / (len(mbatch) * a.G)
+                if a.kl_beta > 0 and kl_on:
+                    rows = ref_lp[[index[id(x)] for x in items]]
+                    loss = loss + a.kl_beta * kl_term(lp, rows, a.kl_dir).sum() / len(mbatch)
+                if a.sft_dose > 0:
+                    lpc = lp.gather(1, tgt[:, None])[:, 0]
+                    loss = loss - a.sft_dose * ((tgt > 0).float() * lpc).sum() / len(mbatch)
+                loss.backward()
+                loss_total += loss.item()
+            gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
+            if not math.isfinite(gn):
+                print(name, "non-finite gradient at step", step, flush=True)
+                opt.zero_grad(set_to_none=True)
+                continue
+            opt.step()
+            n_opt += 1
+        return gn, loss_total, {"drawn": drawn, "kept": len(kept), "opt_steps": n_opt}
+
+    a.tango_w = None
     dense_lo, dense_hi = (int(v) for v in a.dense.split(":")) if a.dense else (1, 0)
     per_step = {"grad_norm": [], "loss": [], "mixed": [], "mixed_minority": [], "mixed_majority": []}
+    if a.dyn_sample or a.rollout_mult > 1:
+        per_step.update({"drawn": [], "kept": [], "opt_steps": []})
     for step in range(1, a.steps + 1):
         if a.switch_at and step == a.switch_at + 1:
             # change the training rule mid-run (revival tests); the optimiser and its state are kept
@@ -655,38 +774,37 @@ def run_train(a):
                 ref_lp = start_lp if a.kl_ref == "start" else all_logp(pol, task["train"])
             switch_log = {"step": a.switch_at, "changed": changed}
             print(name, "switch at", a.switch_at, json.dumps(changed), flush=True)
-        if a.balance:
-            per = a.batch // a.K
-            batch = [x for c in range(a.K) for x in rng.choices(by_cls[c], k=per)]
-        else:
-            if pos + a.batch > len(order):
-                order = list(range(len(task["train"])))
-                rng.shuffle(order)
-                pos = 0
-            batch = [task["train"][i] for i in order[pos:pos + a.batch]]
-            pos += a.batch
         if a.kl_beta > 0 and a.reset_every and step > 1 and (step - 1) % a.reset_every == 0:
             ref_lp = all_logp(pol, task["train"])          # reference reset: KL to the latest policy
-        opt.zero_grad(set_to_none=True)
-        info = {}
         kl_on = not (a.kl_off_after and step > a.kl_off_after)
-        mb = a.train_micro if a.train_micro > 0 else len(batch)
-        loss_total = 0.0
-        for i in range(0, len(batch), mb):
-            part = batch[i:i + mb]
-            rows = ref_lp[[index[id(x)] for x in part]] if ref_lp is not None else None
-            loss = loss_for(pol, part, a, gen, rows, kl_on=kl_on, info=info)
-            if mb < len(batch):                      # the losses are means: weight each part by its size
-                loss = loss * (len(part) / len(batch))
-            loss.backward()
-            loss_total += loss.item()
-        loss = torch.tensor(loss_total)
-        gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
-        if not math.isfinite(gn):
-            print(name, "non-finite gradient at step", step, flush=True)
+        info = {}
+        if a.dyn_sample or a.rollout_mult > 1:
+            gn, loss_v, dinfo = dapo_step(step, kl_on)
+            loss = torch.tensor(loss_v)
+            for key in ("drawn", "kept", "opt_steps"):
+                per_step[key].append(dinfo[key])
+        else:
+            batch = draw(step, a.batch)
+            if a.tango:
+                update_tango(batch)
             opt.zero_grad(set_to_none=True)
-            continue
-        opt.step()
+            mb = a.train_micro if a.train_micro > 0 else len(batch)
+            loss_total = 0.0
+            for i in range(0, len(batch), mb):
+                part = batch[i:i + mb]
+                rows = ref_lp[[index[id(x)] for x in part]] if ref_lp is not None else None
+                loss = loss_for(pol, part, a, gen, rows, kl_on=kl_on, info=info)
+                if mb < len(batch):                      # the losses are means: weight each part by its size
+                    loss = loss * (len(part) / len(batch))
+                loss.backward()
+                loss_total += loss.item()
+            loss = torch.tensor(loss_total)
+            gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
+            if not math.isfinite(gn):
+                print(name, "non-finite gradient at step", step, flush=True)
+                opt.zero_grad(set_to_none=True)
+                continue
+            opt.step()
         per_step["grad_norm"].append(gn)
         per_step["loss"].append(loss.item())
         for key in ("mixed", "mixed_minority", "mixed_majority"):
@@ -705,6 +823,7 @@ def run_train(a):
         for key in ("mixed", "mixed_minority", "mixed_majority"):
             del per_step[key]
     a.cls_w = None if a.cls_w is None else a.cls_w.tolist()
+    a.tango_w = None if a.tango_w is None else a.tango_w.tolist()     # the last weights
     result = {"config": vars(a), "name": name, "labels": labels, "cues": task["cues"], "counts": task["counts"],
               "log": log, "per_step": per_step, "label_screen": screen, "base_before_warm": base_snapshot,
               "warm": None if warm is None else {"steps": warm[0], "class_means": warm[1]},
@@ -846,6 +965,28 @@ def make_parser():
     p.add_argument("--switch-at", type=int, default=0, help="after this step, apply the options in --switch")
     p.add_argument("--switch", default="", help='training options to switch to, e.g. "--kl-beta 1 --kl-dir forward"')
     p.add_argument("--kl-off-after", type=int, default=0, help="drop the KL term after this step (0 = keep it)")
+    # Suite L (analysis/review/PREREG_LIT.md): arms re-created from published methods.
+    p.add_argument("--guided-iw", action="store_true",
+                   help="Guide-style guidance: as --guided, but the inserted correct sample's advantage is multiplied "
+                        "by its importance weight pi(correct) (the guide is taken to put probability 1 on it)")
+    p.add_argument("--mix-eps", type=float, default=0.0,
+                   help="sample from the mixture (1 - eps) pi + eps uniform (Schaul et al.'s off-policy data)")
+    p.add_argument("--mix-is", action="store_true", help="with --mix-eps: importance-weight each sample by pi / mu")
+    p.add_argument("--tango", action="store_true",
+                   help="RL Tango class weights: 1/sqrt(count) from per-batch class counts smoothed by an EMA "
+                        "(0.8 old + 0.2 new), scaled to mean 1 over the batch, multiplying the GRPO advantage")
+    p.add_argument("--class-p", default="",
+                   help="draw each batch item's class at random: 'p0' (share of class 0) or 'p0:p1:T' (linear from "
+                        "p0 to p1 over T steps, then p1), then the item uniformly within the class")
+    p.add_argument("--dyn-sample", action="store_true",
+                   help="DAPO dynamic sampling: drop groups whose rewards are all equal and draw more prompts until "
+                        "the rollout batch is full (at most --dyn-max draws of --batch prompts per mini-batch)")
+    p.add_argument("--dyn-max", type=int, default=8)
+    p.add_argument("--rollout-mult", type=int, default=1,
+                   help="DAPO: each step samples a rollout batch of this many mini-batches and takes one optimiser "
+                        "step per mini-batch, with the clipped ratio (the step counter counts rollout batches)")
+    p.add_argument("--clip-low", type=float, default=0.2)
+    p.add_argument("--clip-high", type=float, default=0.28)
     p.add_argument("--labels", default=None, help="explicit labels in class order, comma-separated")
     p.add_argument("--min-prior", type=float, default=0.0,
                    help="screen label sets until every class's base mean success is at least this")
