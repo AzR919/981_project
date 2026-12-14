@@ -26,9 +26,12 @@ check, Adam (lr 1e-6) kept "Yes" working in 3/3 runs, and every other optimiser 
 - **SGD protects the 90% grader at every lower rate: 0/9 collapsed.** At the matched rates (1e-5 and 3e-6, speeds
   2-7 steps) it does as well as Adam. "Yes" dips early to 0.02-0.18 and then comes back to about 0.9.
 - **Speed to saturate the majority is not what decides it.** SGD at 3e-5 saturates "No" in 1 step, as fast as the
-  rate that collapsed, and still protects 3/3. What decides it is how far the first steps push "Yes" down: to about
-  1e-5 at lr 1e-4, but only to 0.13-0.27 at 3e-5. From 1e-5 the minority rarely produces a correct sample, so its
-  gradient is zero. From 0.1 it keeps producing correct samples and recovers.
+  rate that collapsed, and still protects 3/3. At lr 1e-4 the first steps push "Yes" to about 1e-5, where the
+  minority rarely produces a correct sample and its gradient is zero; at 3e-5 it dips only to 0.13-0.27 and
+  recovers. *Post hoc, not registered:* the early dip alone does not decide the outcome across optimisers
+  (`early_dip.md`: Adam dips to about 0.09 at both 90% and 95% and only the 95% runs collapse; Muon at 3e-6 dips to
+  0.3 and still collapses). The skew and whether updates keep moving without a gradient matter too
+  (`SGD2_SUMMARY.md`).
 
 ## What changes
 

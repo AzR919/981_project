@@ -4,12 +4,14 @@
 > below.**
 > - **"Protects up to 90%."** This holds for 500 steps, with Adam. Continued to 3,000 steps, 1 of 3 runs at m = 0.9
 >   collapsed after about 960 steps, triggered by two isolated gradient steps. Muon, Lion, SGD and momentum SGD
->   collapse the m = 0.9 grader (14/15). Speed is a partial confound for SGD only.
+>   collapse the m = 0.9 grader (14/15). But plain SGD at lr 3e-6 to 3e-5 protects it (9/9, `SGDM_SUMMARY.md`), so
+>   the 90% protection is not Adam-specific: large steps and fixed-size updates (Lion, Muon) collapse it.
 > - **The skill.** With the reference answer, the task is answer matching: is the solution's final number equal to
 >   the key? It is not RL Tango's reference-free verifier. Without the reference, the 0.5B grader is near chance
 >   (0.53).
 > - **The cliff at 0.95.** At m = 0.95 the GRPO gradient is exactly zero from step 9-10 in 3/3 seeds, while training
->   "Yes" is still 0.03-0.08. The fall to about 1e-7 happens with no gradient, carried by Adam's momentum. The change
+>   "Yes" is still 0.03-0.08. The fall to about 1e-7 happens with no gradient, carried by Adam's momentum. Plain SGD at 95% and 99% also
+>   ends always "No" (12/12), but stops around 1e-4 (`SGD2_SUMMARY.md`): the skew decides, momentum sets the depth. The change
 >   between 0.9 and 0.95 is a race decided in the first dozen steps, not a sharp threshold (3 seeds per side).
 > - **Reweighted runs.** Three reweighted runs collapsed late, not two, between steps 50 and 350. α = 0.5 at m = 0.99
 >   seed 2 was 0.96 at step 300 and 6e-7 at step 350.

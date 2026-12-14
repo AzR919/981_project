@@ -253,11 +253,11 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
 - **R and D** (`RD_SUMMARY.md`, 9 of 12 predictions hold): after GRPO collapsed the minority (about 1e-7), only
   changes that supply a gradient when no correct sample exists revive it: KL to the pre-RL model, a supervised dose,
   guided groups (23/24 runs). Balanced batches, larger groups, class weights, KL to the collapsed model and a pass@4
-  switch revive 1/33 (that seed was at 2e-5, not absorbed). On the verifier the collapsed state is an exact fixed
+  switch revive 1/33 (that seed was at 2e-5 [counts as absorbed under the 1e-3 rule; review v7]). On the verifier the collapsed state is an exact fixed
   point: all advantages are zero. Class weights prevent collapse from the start (3/3 for 10,000 steps) but cannot
   revive. Over 10x longer runs, 20/21 protected code runs stay protected; the failures are abrupt late collapses
-  (within 100 steps, after thousands of protected steps) in arms without an ongoing anchor. Main report.
-- **O and K** (`OK_SUMMARY.md`, 10 of 13 predictions hold incl. K7): every optimiser (SGD, momentum SGD, Adam, Adam
+  (within 100 steps, after thousands of protected steps) in arms without an ongoing anchor [explanation dropped by review v7: an Adam step after sparse gradients]. Main report.
+- **O and K** (`OK_SUMMARY.md`, 10 of 13 predictions hold incl. K7 [9 of 12 registered; K7 post hoc]): every optimiser (SGD, momentum SGD, Adam, Adam
   with large eps, Lion) absorbs the codes minority at 80% and 95% skew (60/60, 0 recover); depth ranges from about
   1e-6 (SGD, frozen) to 1e-28 (Lion). On the verifier the 90%-skew safety of N6 is Adam-specific [withdrawn by the SGD check below: speed-matched SGD also protects]: SGD, momentum SGD
   and Lion collapse it 9/9. Knowledge is a dose: the warm start needed to protect 3/3 rises 20, 30, 40, 40, >40 steps
@@ -270,3 +270,4 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   cross-cutting conclusions). Where this file and v7 disagree, v7 wins.
 - **G** (`G_SUMMARY.md`, 7 of 14 hold): on multiple choice at m = 0.9, supervised dose and guided groups leave 0 minority training questions stuck (GRPO 50-62%) and revive them after 300 steps; forward KL trades the majority (0.97 → 0.77 at β = 1) for the minority; class weights give the best held-out minority (0.53-0.57) but cannot un-stick 12-19%. A letter-bias correction closes about half of the GRPO-supervised held-out gap; +0.06 to +0.17 remains (3/3), so part of the loss is RL-specific. Late collapse did not replicate in 12 new seeds (pooled 1/9 per arm, both abrupt).
 - **SGD check** (`SGDM_SUMMARY.md`, 1 of 2 hold): at lr 3e-6 to 3e-5, plain SGD protects the 90% grader in 9/9 runs, including at Adam's speed. This withdraws "only Adam keeps it working": moderate SGD and Adam steps protect it; large steps (SGD 1e-4, momentum SGD 1e-5) and fixed-size updates (Lion, Muon) collapse it. The deciding variable is how deep the first steps push "Yes", not how fast the majority saturates.
+- **SGD at 95% and 99%** (`SGD2_SUMMARY.md`, 1 of 2 hold): plain SGD, which has no momentum, also leaves the grader always "No" at 95% and 99% (12/12), but stops around 1e-4 instead of Adam's 1e-7. So the 90/95% cliff is set by the skew, and momentum only sets the depth. The "early dip decides" reading in the SGD check is post hoc and does not hold across optimisers (`early_dip.md`).

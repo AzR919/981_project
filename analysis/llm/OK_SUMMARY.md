@@ -42,7 +42,7 @@ repeated.
    - Lion is the sign of the momentum: every weight moves by the full step size.
    - Each ran at two learning rates, at 80% and at 95% skew: 60 of 60 runs absorbed, and 0 recovered.
    - The collapse is not an Adam artefact.
-2. **Depth spans 22 orders of magnitude.**
+2. **Depth spans 22 orders of magnitude** [withdrawn after review v7: see the correction block].
 
    | Optimiser | Lowest minority |
    |---|---|
@@ -56,7 +56,7 @@ repeated.
      theorem's picture.
    - **Adam** also sits still. Its update decays once the gradients are zero.
    - **Lion** keeps moving every weight by the full step size even on near-zero gradients. It drives the minority
-     to the edge of floating point, and it never recovers.
+     to the edge of floating point [withdrawn: see the correction block], and it never recovers.
 3. **On the verifier, Adam is what made 90% skew safe.**
    - With Adam, the verifier at 90% wrong solutions keeps working: 0/3 absorbed (N6), balanced accuracy 0.89-0.99.
    - Plain SGD, momentum SGD and Lion all collapse it: 9/9 absorbed, balanced accuracy 0.50 (always "No").
@@ -107,7 +107,7 @@ repeated.
 ## What goes into the report
 
 - **Main text:**
-  - "every optimiser collapses the minority; depth differs by 22 orders of magnitude; none recovers" (one sentence
+  - "every optimiser collapses the minority; depth differs by 22 orders of magnitude [withdrawn]; none recovers" (one sentence
     and one small table);
   - the K dose-response table (smallest protecting warm start by skew), with the K7 numbers from real
     multiple-choice questions;
