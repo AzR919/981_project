@@ -386,6 +386,10 @@ class Muon(torch.optim.Optimizer):
 def make_optimizer(a, params):
     if a.opt == "adam":
         return torch.optim.AdamW(params, lr=a.lr, weight_decay=0.0, eps=a.adam_eps)
+    if a.opt == "adam8bit":
+        # AdamW with 8-bit moment states (bitsandbytes): full fine-tuning of the 1.5B model fits one 24 GB GPU
+        import bitsandbytes as bnb
+        return bnb.optim.AdamW8bit(params, lr=a.lr, weight_decay=0.0, eps=a.adam_eps)
     if a.opt == "sgd":
         return torch.optim.SGD(params, lr=a.lr)
     if a.opt == "sgdm":
@@ -995,7 +999,7 @@ def make_parser():
     p.add_argument("--header-rev", action="store_true", help="list the labels in reverse order in the prompt")
     p.add_argument("--adam-eps", type=float, default=1e-8)
     p.add_argument("--dense", default=None, help="lo:hi, also evaluate at every step in this range")
-    p.add_argument("--opt", default="adam", choices=["adam", "sgd", "sgdm", "lion", "muon"])
+    p.add_argument("--opt", default="adam", choices=["adam", "adam8bit", "sgd", "sgdm", "lion", "muon"])
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--steps", type=int, default=1000)
     p.add_argument("--batch", type=int, default=64)
