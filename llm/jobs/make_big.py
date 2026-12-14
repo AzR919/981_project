@@ -33,5 +33,8 @@ for mins, c in jobs:
     cur.append(c)
     t += mins
 lines.append(cur)
+# Line 0: a 30-step 1.5B run (memory and speed check; not scored), so a setting that does not fit is caught
+# before the hour-long lines start (the queue reads each line only when it places it).
+lines.insert(0, [f"{VER} {BIG} --rule grpo --m 0.95 --steps 30 --eval-every 10 --seed 99"])
 open("llm/jobs/big.txt", "w").write("\n".join(MEM + "; " + "; ".join(l) for l in lines) + "\nSTOP\n")
 print(len(jobs), "runs in", len(lines), "lines; about", round(sum(m for m, _ in jobs) / 60), "GPU-hours")
