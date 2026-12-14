@@ -5,10 +5,10 @@
 > - **Registration count.** 9 of 12 *registered* predictions hold. K7 (prediction 13) was written after the N4
 >   tables showing the same pattern had been published. Report it as post hoc. It is robust: bootstrap intervals for
 >   the 50% points are 0.09-0.16, 0.30-0.41 and 0.82-0.92.
-> - **Optimisers on the grader.** Learning rates were not speed-matched there: SGD saturates "No" in 1 step and
->   momentum SGD in 2, against Adam's 5-7. Lion (Adam's speed) and Muon (at rates on both sides of Adam's speed) also
->   collapse the 90% grader. Adam with ε = 1e-3 protects 2/3. Say "shown for Adam; every other optimiser we ran
->   collapses it", not "Adam-specific".
+> - **Optimisers on the grader (updated after the speed-matched SGD check, `SGDM_SUMMARY.md`).** "Adam-specific"
+>   is withdrawn. SGD at lr 3e-6 to 3e-5 protects the 90% grader in 9/9 runs, including at Adam's speed. What
+>   collapses it is a large step (SGD 1e-4, momentum SGD 1e-5) or a fixed-size update (Lion; Muon even at a slower
+>   speed than Adam). Adam with ε = 1e-3 protects 2/3.
 > - **Depth.** Drop "22 orders of magnitude" and "edge of floating point". Depth reflects step size and, for Lion and
 >   Muon, drift with zero gradient. The claim is: every optimiser absorbs, and none recovers. Momentum SGD's lows
 >   span 5.8e-10 to 1.2e-5.

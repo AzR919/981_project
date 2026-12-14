@@ -36,10 +36,11 @@ Muon's two rates bracket Adam's speed on the grader (speeds from the 95% pilot r
 | Muon 3e-6 | 10 | 2/3 |
 
 So Muon collapses the grader at 90% even at a rate *slower* than Adam's (2/3). Together with Lion (3/3 at Adam's
-speed) and Adam with ε = 1e-3 (1/3), the protection at 90% is not explained by speed alone. It is strongest under
-Adam's per-weight normalisation.
+speed) and Adam with ε = 1e-3 (1/3), the protection at 90% is not explained by speed alone. Later, speed-matched SGD protected it too (9/9, `SGDM_SUMMARY.md`): the
+collapse comes from large or fixed-size steps, not from the absence of Adam.
 
-The fair claim remains "shown for Adam; other optimisers we ran, including two matched or slower ones, collapse it".
+The fair claim, after the SGD check: "moderate SGD and Adam steps protect the 90% grader; large steps and fixed-size
+updates (Lion, Muon) collapse it".
 
 ## Caveats
 
