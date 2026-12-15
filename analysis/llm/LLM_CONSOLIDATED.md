@@ -249,7 +249,7 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   the skill) GRPO keeps and improves the grader up to 90% wrong solutions, then collapses it at 95% and 99% ("Yes"
   about 1e-7, always "No"); supervised training on the same labels keeps a working grader. Without the skill GRPO
   collapses at 90%. Every run dips in the first 10 steps; only GRPO fails to recover. Count-based reweighting is not
-  a reliable fix. This is the strongest real-world result of the LLM part and belongs in the main report.
+  a reliable fix [narrowed by suite L: without the reference; with it, RL Tango's 1/√count EMA weights protect at a sustained 95%, 5/5]. This is the strongest real-world result of the LLM part and belongs in the main report.
 - **R and D** (`RD_SUMMARY.md`, 9 of 12 predictions hold): after GRPO collapsed the minority (about 1e-7), only
   changes that supply a gradient when no correct sample exists revive it: KL to the pre-RL model, a supervised dose,
   guided groups (23/24 runs). Balanced batches, larger groups, class weights, KL to the collapsed model and a pass@4
@@ -257,6 +257,13 @@ are toy claims; their corrections are in `ADVERSARIAL_v6.md` section 3 and FINAL
   point: all advantages are zero. Class weights prevent collapse from the start (3/3 for 10,000 steps) but cannot
   revive. Over 10x longer runs, 20/21 protected code runs stay protected; the failures are abrupt late collapses
   (within 100 steps, after thousands of protected steps) in arms without an ongoing anchor [explanation dropped by review v7: an Adam step after sparse gradients]. Main report.
+- **Suite L** (`LIT_SUMMARY.md`, 8 of 14 hold): one experiment per closest paper. GCPO's guided update revives
+  8/8; Guide's π-weighted version, IS-corrected mixing and Sign 0/8; uncorrected uniform mixing 2/8, the other runs
+  fall to about 1e-60. Dynamic sampling and full DAPO protect the 95% grader (3/3 each) but not the codes; eXTC's
+  balance-then-filter protects both. Tango's weights protect the grader at a sustained 95% (5/5). Every group size
+  from 4 to 32 collapses the codes (40/40); larger G only ends deeper. Pass@4 then GRPO keeps the codes minority
+  (5/5) but loses the grader's in 2/3. The claim narrows: plain GRPO collapses within 25 steps; some published fixes
+  prevent it, task-dependent; only a push that does not vanish at p → 0 revives. Main report.
 - **O and K** (`OK_SUMMARY.md`, 10 of 13 predictions hold incl. K7 [9 of 12 registered; K7 post hoc]): every optimiser (SGD, momentum SGD, Adam, Adam
   with large eps, Lion) absorbs the codes minority at 80% and 95% skew (60/60, 0 recover); depth ranges from about
   1e-6 (SGD, frozen) to 1e-28 (Lion). On the verifier the 90%-skew safety of N6 is Adam-specific [withdrawn by the SGD check below: speed-matched SGD also protects]: SGD, momentum SGD
