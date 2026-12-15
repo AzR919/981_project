@@ -57,3 +57,5 @@ labels, which a real RL pipeline rarely has. Tango needs class counts and was no
 secb1010-c12 began failing after its 03:00 reboot (CUDA illegal memory access). A crashed run is not saved, so no
 partial result entered the tables. Thirteen suite-P runs did finish on c12 after the reboot: all ten codes runs of
 P1, the 95% dose seed 1, and the 99% guided seeds 0 and 2. They are repeated on healthy hosts in `chk`.
+
+**Check result (`llm/compare_chk.py` → `chk.md`):** all 16 repeats on secb1010-b01 and c01 give the same verdict as the c12 originals, with final values equal to two or three decimals (largest difference: codes dose seed 2, 1.000 against 0.997; grader dose seed 1, balanced accuracy 0.975 against 0.982). The c12 results stand.

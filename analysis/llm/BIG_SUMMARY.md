@@ -42,3 +42,5 @@ secb1010-c12 began failing after its 03:00 reboot. Every multi-run job there aft
 illegal-memory-access crash. A crashed run is not saved, so no partial result entered the tables. Three B3 runs that
 finished on c12 after the reboot (0.5B 8-bit: m 0.9 seed 0, m 0.95 seeds 1 and 2) are repeated on healthy hosts in
 `chk`.
+
+**Check result (`llm/compare_chk.py` → `chk.md`):** all 16 repeats on secb1010-b01 and c01 give the same verdict as the c12 originals, with final values equal to two or three decimals (largest difference: codes dose seed 2, 1.000 against 0.997; grader dose seed 1, balanced accuracy 0.975 against 0.982). The c12 results stand.
