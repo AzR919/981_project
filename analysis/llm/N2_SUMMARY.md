@@ -1,5 +1,7 @@
 # N2: the toy's levers, dose curve and K = 3 in the nonsense-code LLM setting
 
+> **Later corrections** (on branch `vermillion`, not yet on `main`). `analysis/llm/N3_SUMMARY.md` ("What changes in the project's account") and `analysis/review/ADVERSARIAL_v6.md` narrow some claims below: the code-setting threshold is a band (screened label pairs absorb 0/3 to 2/3 at m = 0.55–0.8), not a sharp point, and the 0.99 warm-start failure is an optimiser overshoot after a long zero-gradient stretch. They override the text below.
+
 All 162 jobs finished on 8 GPUs (tag `n2`, 0 failed): 159 training runs and 3 first-step measurements. Pre-registered
 in `analysis/review/PREREG_N2.md` (committed before launch). Exploratory. `llm/analyze_n2.py` regenerates `n2.md`,
 `llm/harm_n1.py --by-arm` regenerates `n2_harm.md`. Raw: `~/rlvr-data/n2`, lab `~/rlvr_results/llm/n2/<host>/`.

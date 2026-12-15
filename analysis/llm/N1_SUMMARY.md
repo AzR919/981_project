@@ -1,5 +1,7 @@
 # N1: nonsense codes, minority collapse in a pretrained LLM on prompts it cannot tell apart
 
+> **Later corrections** (on branch `vermillion`, not yet on `main`). `analysis/llm/N3_SUMMARY.md` ("What changes in the project's account") and `analysis/review/ADVERSARIAL_v6.md` narrow some claims below: the code-setting threshold is a band (screened label pairs absorb 0/3 to 2/3 at m = 0.55–0.8), not a sharp point, and the 0.99 warm-start failure is an optimiser overshoot after a long zero-gradient stretch. They override the text below.
+
 All 144 jobs finished on 8 GPUs (tag `n1`, 0 failed): 135 training runs and 9 first-step measurements. Pre-registered
 in `analysis/review/PREREG_N1.md` (written 14:23:13, launched 14:23:31 on 2026-12-03; committed afterwards because
 commits were blocked at launch). Exploratory. `llm/analyze_n1.py` (`llm-transfer`) regenerates `n1.md`. Raw:

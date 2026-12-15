@@ -1,7 +1,7 @@
 # The odds law: how hard the majority pushes the minority at the start of training
 
 **Status:** derived on 2026-11-23 and checked numerically against 1,080 simulator runs
-(`odds_law_check.md`). The algebra has not yet been checked by hand by a second person.
+(`odds_law_check.md`). The algebra has not been checked by hand by a second person, but the push-ratio identity and its odds form are proved in Lean (`formal/README.md`: `push_ratio_block`, `push_ratio_odds`).
 
 ## Setting
 

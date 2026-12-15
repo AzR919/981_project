@@ -1,7 +1,9 @@
 # Final results (2026-11-25; updated 2026-11-26 with batch `v3r`)
 
+> **This is the 2026-12-03 version.** The current one, with N3–N6, R/D, O/K, Muon, G and suites L, B and P, is `analysis/FINAL_RESULTS.md` on branch `vermillion` (not yet merged to `main`). `report/ankush.md` and `report/appendix.md` already use the later results.
+
 The single reference for the report: every claim we can make, its status, its numbers and the file it comes from.
-All experiments have finished and are analysed.
+All experiments up to N2 had finished and were analysed when this version was written (2026-12-03).
 
 **Update of 2026-11-26.** After the instructor's feedback we added a two-prompt minimal example
 (`analysis/theory/minimal_example.md`), harm measures on the confirmatory runs (`analysis/v3o/HARM.md`) and batch
@@ -26,7 +28,7 @@ registered predictions, 19 hold and 3 fail; the failures are named below.
 | | Claim | Status | Evidence | Source |
 |---|---|---|---|---|
 | H1 | The expected GRPO update is W_G(p)·∇p | Known (Davis & Recht); reproduced | 414 configurations, vector test, cosine ≥ 0.989 | `analysis/base/FINDINGS.md` |
-| H2 | G moves the objective from p toward 2 arcsin √p | Known; reproduced (tabular) | Mixing share λ = 0, 0.23, 0.63, 0.89 at G = 2, 4, 16, 64; with sharing, 93–97% of each prompt's change comes from other prompts | `analysis/base/FINDINGS.md`, `analysis/review/a.md` |
+| H2 | G moves the objective from p toward 2 arcsin √p | Known; reproduced (tabular) | Mixing share λ = 0, 0.015, 0.22, 0.63 at G = 2, 4, 16, 64 (fitted to the tabular runs; exact 0, 0.016, 0.23, 0.65); with sharing, 93–97% of each prompt's change comes from other prompts | `analysis/phase_a/A1.md`, `analysis/base/FINDINGS.md`, `analysis/review/a.md` |
 | H3 | One effective step decides stability | **Refuted** | Best candidate misses by up to 4.7 decades; correlated tasks collapse at η = 0.003 and at a fixed flow time | `analysis/base/FINDINGS.md`, `analysis/review/SUMMARY.md` |
 | H4(a) | KL fixed points at finite G | Known (Vojnovic & Yun); reproduced | Median error about 1e-4 (960 runs) | `analysis/base/FINDINGS.md` |
 | H4(b) | Fluctuations scale with η/β | Refuted | Scale with η, but not as 1/β (pooled slopes 0.40, 0.79) | same |
