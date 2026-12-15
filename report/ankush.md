@@ -82,7 +82,7 @@ where $\kappa$ is the interference kernel of Barakat et al. [2026, eq. (5)]. Und
 
 <!-- src: P7 -->
 
-**Tasks.** Table 1 gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers " Yes" or " No"; a share $m$ of training solutions is wrong, so " Yes" is the minority. The solutions are GSM8K solutions sampled from the base Qwen2.5-0.5B model and graded by the answer key. With the reference answer in the prompt, the task is to check whether the solution's final number matches it; without the reference the base model is at chance (Appendix A). The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in Appendix E. TODO(ref): Qwen2.5, Llama 3.2, ARC, GSM8K (`cobbe2021gsm8k`).
+**Tasks.** Table 1 gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers " Yes" or " No"; a share $m$ of training solutions is wrong, so " Yes" is the minority. The solutions are GSM8K solutions sampled from the base Qwen2.5-0.5B model and graded by the answer key. With the reference answer in the prompt, the task is to check whether the solution's final number matches it; without the reference the base model is at chance (Appendix A). The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in Appendix E. Models and datasets: Qwen2.5 [Qwen et al., 2025], Llama 3.2 [Meta, 2024], ARC [Clark et al., 2018], GSM8K [Cobbe et al., 2021].
 
 <!-- src: SOURCES sec. 1, sec. 6, Notation -->
 
@@ -117,8 +117,8 @@ Our setting has four ingredients: several prompts, shared parameters, different 
 | Schaul et al. [2019] | softmax, linear logits, shared bias | bandit; exact for 2 contexts × 2 arms | REINFORCE, expected | none | interference creates winner-take-all regions | skewed shares; GRPO's normalisation |
 | Razin et al. [2024] | any autoregressive softmax | one input | exact expected | none (variant in their appendix) | gradient vanishes when reward std is small | several prompts that interact |
 | Mroueh [2025] | all policies | decoupled | exact success probability | to the reference | $p_{\mathrm{ref}}=0$ stays at 0 | shared parameters |
-| Suk and Duan [2025] | general parametric | one (many in App. G) | exact expected direction | dropped | step-size thresholds | different correct answers; skew |
-| Thrampoulidis et al. [2025] | general parametric | analysed per example | finite $N$, large-$N$ surrogate | ignored | pass@$k$ shaping as a surrogate reward | coupling between prompts |
+| Suk and Duan [2026] | general parametric | one (many in App. G) | exact expected direction | dropped | step-size thresholds | different correct answers; skew |
+| Thrampoulidis et al. [2026] | general parametric | analysed per example | finite $N$, large-$N$ surrogate | ignored | pass@$k$ shaping as a surrogate reward | coupling between prompts |
 | Barakat et al. [2026] | general; two-prompt logistic example (App. C) | distribution | exact pass@$k$, one step | none | interference kernel $\kappa$ | full trajectories; GRPO |
 | Li, Pandey, Chen [2026] | 2-layer transformer | 64 | exact gradient flow; GRPO $G=8$ | varied, up to 0.3 | accepted wrong answers pushed down via the baseline | skewed correct answers |
 | Huang et al. [2026] | tabular softmax (lower bound) | one | exact | to the base model; resets | resets mitigate coverage collapse | shared parameters |
@@ -129,7 +129,7 @@ Our setting has four ingredients: several prompts, shared parameters, different 
 
 <!-- src: P1, P2, P4-P8, P10, P16 (settings as extracted from each PDF); CONFLICTS A8, B18; TODO(check): spot-check the KL column against the PDFs -->
 
-RL and supervised training on one task were compared by Schaul et al. (sec. 2.5, REINFORCE, no skew) and Razin et al. (sec. 4.3, linear models). Wu et al. [2025a] find empirically that supervised training keeps or increases coverage on six benchmarks while DAPO shrinks it on four. We add GRPO's normalisation and skewed labels.
+RL and supervised training on one task were compared by Schaul et al. (sec. 2.5, REINFORCE, no skew) and Razin et al. (sec. 4.3, linear models). Wu et al. [2026a] find empirically that supervised training keeps or increases coverage on six benchmarks while DAPO shrinks it on four. We add GRPO's normalisation and skewed labels.
 
 <!-- src: SOURCES sec. 7 "Prior results that overlap"; P15 -->
 
@@ -247,7 +247,7 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 
 <!-- src: R1, G6, R2, R4, R5; CONFLICTS B3, B5 -->
 
-The three switches that revive share one property. Supervised training has $W(p)=1/p$ (Section 2), and $\|\nabla p_x\|$ is proportional to $p_x$ (proof of Proposition 1), so its push does not shrink as $p_x\to0$. Forward KL to the pre-RL model adds a pull $\beta(p_{\mathrm{ref}}-p)$ on the prompt's margin, which tends to $\beta p_{\mathrm{ref}}>0$ as $p\to0$. Guided groups insert a correct response with advantage $\sqrt{G-1}$, whether or not the policy samples it; this is the update of GCPO [Wu et al., 2025b, eq. 7]. The other switches rescale a gradient that still needs a sampled correct answer, so they keep the factor $p$. This matches Section 5, where no collapsed branch exists when $\alpha_B=0$. The principle is in Schaul et al. (sec. 3.1), Mei et al. [2020], Guide's Theorem 1 and POPE; we claim the systematic test, not the principle.
+The three switches that revive share one property. Supervised training has $W(p)=1/p$ (Section 2), and $\|\nabla p_x\|$ is proportional to $p_x$ (proof of Proposition 1), so its push does not shrink as $p_x\to0$. Forward KL to the pre-RL model adds a pull $\beta(p_{\mathrm{ref}}-p)$ on the prompt's margin, which tends to $\beta p_{\mathrm{ref}}>0$ as $p\to0$. Guided groups insert a correct response with advantage $\sqrt{G-1}$, whether or not the policy samples it; this is the update of GCPO [Wu et al., 2026b, eq. 7]. The other switches rescale a gradient that still needs a sampled correct answer, so they keep the factor $p$. This matches Section 5, where no collapsed branch exists when $\alpha_B=0$. The principle is in Schaul et al. (sec. 3.1), Mei et al. [2020], Guide's Theorem 1 and POPE; we claim the systematic test, not the principle.
 
 <!-- src: minimal_example.md sec. 5 (forward-KL floor), P11a, P11b, P17, P1, P3, E5; CONFLICTS A5, B16; interpretation, not a measurement -->
 
@@ -293,28 +293,31 @@ TODO(team).
 
 ## References
 
-- Barakat et al. Prompt Interference. arXiv:2602.21189. (TODO(bib))
-- Chen et al. Pass@k training. arXiv:2508.10751. (TODO(bib))
-- Fan et al. arXiv:2601.15609. (TODO(bib))
-- Huang et al. arXiv:2611.14467. (`huang2026coverage`; TODO(check): confirm that this bib entry is this arXiv id)
-- Li, Pandey, Chen. arXiv:2611.13218. (TODO(bib))
-- Mei et al. ICML 2020. arXiv:2005.06392. (TODO(bib))
-- Mroueh. arXiv:2503.06639. (`mroueh2025rlvr`)
-- Nath et al. Guide. arXiv:2506.13923. (TODO(bib))
-- Qu et al. POPE. arXiv:2601.18779. (TODO(bib))
-- Razin et al. Vanishing Gradients in Reinforcement Finetuning of Language Models. arXiv:2310.20703. (TODO(bib))
-- Schaul, Borsa, Modayil, Pascanu. Ray Interference. arXiv:1904.11455 (2019). (TODO(bib))
-- Shao et al. DeepSeekMath. arXiv:2402.03300. (`shao2024deepseekmath`)
-- Suk and Duan. arXiv:2510.08539. (`suk2025gradientgap`)
-- Thrampoulidis, Mahdavi, Deng. arXiv:2510.23049. (`thrampoulidis2026passk`)
-- Wu et al. The Invisible Leash. arXiv:2507.14843v5. (TODO(bib))
-- Wu et al. GCPO. arXiv:2510.07790. (TODO(bib))
-- Yu et al. DAPO. arXiv:2503.14476. (TODO(bib))
-- Zha et al. RL Tango. NeurIPS 2025. arXiv:2505.15034. (TODO(bib))
-- Zhou et al. (eXTC). arXiv:2605.29076. (TODO(bib))
-- TODO(ref): Qwen2.5, Llama 3.2, ARC, GSM8K (`cobbe2021gsm8k`).
+- Anas Barakat, Khushbu Pahwa, Souradip Chakraborty, Amrit Singh Bedi. Prompt Interference in LLM Post-Training: Why Pass@k Optimization Can Degrade Pass@1. 40th Conference on Neural Information Processing Systems (NeurIPS 2026); arXiv:2602.21189, 2026.
+- Zhipeng Chen, Xiaobo Qin, Youbin Wu, Yue Ling, Qinghao Ye, Wayne Xin Zhao, Guang Shi. Pass@k Training for Adaptively Balancing Exploration and Exploitation of Large Reasoning Models. arXiv:2508.10751, 2025.
+- Peter Clark, Isaac Cowhey, Oren Etzioni, Tushar Khot, Ashish Sabharwal, Carissa Schoenick, Oyvind Tafjord. Think you have Solved Question Answering? Try ARC, the AI2 Reasoning Challenge. arXiv:1803.05457, 2018.
+- Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias Plappert, Jerry Tworek, Jacob Hilton, Reiichiro Nakano, Christopher Hesse, John Schulman. Training Verifiers to Solve Math Word Problems. arXiv:2110.14168, 2021.
+- Mingyuan Fan, Weiguang Han, Daixin Wang, Cen Chen, Zhiqiang Zhang, Jun Zhou. When Sharpening Becomes Collapse: Sampling Bias and Semantic Coupling in RL with Verifiable Rewards. arXiv:2601.15609, 2026.
+- Audrey Huang, Nan Jiang, Sham M. Kakade, Sadhika Malladi, Akshay Krishnamurthy, Dylan J. Foster. A Theory of Policy Optimization in Post-Training: Coverage Collapse and Reference Resets. arXiv:2611.14467, 2026.
+- Michael Li, Rohan Pandey, Ray Chen. Wrong the Same Way: Cross-Prompt Sharing Both Suppresses and Amplifies Reward Hacking in RLVR. NeurIPS 2026 Workshop: Transitioning from Pre-Training to Post-Training; arXiv:2611.13218, 2026.
+- Jincheng Mei, Chenjun Xiao, Csaba Szepesvari, Dale Schuurmans. On the Global Convergence Rates of Softmax Policy Gradient Methods. International Conference on Machine Learning (ICML); arXiv:2005.06392, 2020.
+- Meta. Llama 3.2: Revolutionizing edge AI and vision with open, customizable models. Blog post, https://ai.meta.com/blog/llama-3-2-connect-2024-vision-edge-mobile-devices/; model card https://huggingface.co/meta-llama/Llama-3.2-1B, 2024.
+- Youssef Mroueh. Reinforcement Learning with Verifiable Rewards: GRPO's Effective Loss, Dynamics, and Success Amplification. arXiv:2503.06639, 2025.
+- Vaskar Nath, Elaine Lau, Anisha Gunjal, Manasi Sharma, Nikhil Baharte, Sean Hendryx. Adaptive Guidance Accelerates Reinforcement Learning of Reasoning Models. arXiv:2506.13923, 2025.
+- Yuxiao Qu, Amrith Setlur, Virginia Smith, Ruslan Salakhutdinov, Aviral Kumar. POPE: Learning to Reason on Hard Problems via Privileged On-Policy Exploration. arXiv:2601.18779, 2026.
+- Qwen: An Yang, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chengyuan Li, Dayiheng Liu, Fei Huang, Haoran Wei, Huan Lin, Jian Yang, Jianhong Tu, Jianwei Zhang, Jianxin Yang, Jiaxi Yang, Jingren Zhou, Junyang Lin, Kai Dang, Keming Lu, Keqin Bao, Kexin Yang, Le Yu, Mei Li, Mingfeng Xue, Pei Zhang, Qin Zhu, Rui Men, Runji Lin, Tianhao Li, Tianyi Tang, Tingyu Xia, Xingzhang Ren, Xuancheng Ren, Yang Fan, Yang Su, Yichang Zhang, Yu Wan, Yuqiong Liu, Zeyu Cui, Zhenru Zhang, Zihan Qiu. Qwen2.5 Technical Report. arXiv:2412.15115, 2025.
+- Noam Razin, Hattie Zhou, Omid Saremi, Vimal Thilak, Arwen Bradley, Preetum Nakkiran, Joshua Susskind, Etai Littwin. Vanishing Gradients in Reinforcement Finetuning of Language Models. arXiv:2310.20703, 2024.
+- Tom Schaul, Diana Borsa, Joseph Modayil, Razvan Pascanu. Ray Interference: a Source of Plateaus in Deep Reinforcement Learning. arXiv:1904.11455, 2019.
+- Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei Zhang, Mingchuan Zhang, Y. K. Li, Y. Wu, Daya Guo. DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models. arXiv:2402.03300, 2024.
+- Joe Suk, Yaqi Duan. On the Optimization Dynamics of RLVR: Gradient Gap and Step Size Thresholds. arXiv:2510.08539, 2026.
+- Christos Thrampoulidis, Sadegh Mahdavi, Wenlong Deng. Advantage Shaping as Surrogate Reward Maximization: Unifying Pass@K Policy Gradients. arXiv:2510.23049, 2026.
+- Fang Wu, Weihao Xuan, Danny Xing, Ximing Lu, Mingjie Liu, Yi Dong, Zaid Harchaoui, Yejin Choi. The Invisible Leash? Why RLVR May or May Not Escape Its Origin. arXiv:2507.14843 (v5), 2026a.
+- Hao Wu, Wei Liu, Shizhe Xiang, Jinwen Luo, Yeshani, Jin Ma. Group Contrastive Policy Optimization: Learning Beyond the Self-Exploration Limit with Golden Answers. arXiv:2510.07790, 2026b.
+- Qiying Yu, Zheng Zhang, Ruofei Zhu, Yufeng Yuan, Xiaochen Zuo, Yu Yue, Weinan Dai, Tiantian Fan, Gaohong Liu, Lingjun Liu, Xin Liu, Haibin Lin, Zhiqi Lin, Bole Ma, Guangming Sheng, Yuxuan Tong, Chi Zhang, Mofan Zhang, Wang Zhang, Hang Zhu, Jinhua Zhu, Jiaze Chen, Jiangjie Chen, Chengyi Wang, Hongli Yu, Yuxuan Song, Xiangpeng Wei, Hao Zhou, Jingjing Liu, Wei-Ying Ma, Ya-Qin Zhang, Lin Yan, Mu Qiao, Yonghui Wu, Mingxuan Wang. DAPO: An Open-Source LLM Reinforcement Learning System at Scale. arXiv:2503.14476, 2025.
+- Kaiwen Zha, Zhengqi Gao, Maohao Shen, Zhang-Wei Hong, Duane S. Boning, Dina Katabi. RL Tango: Reinforcing Generator and Verifier Together for Language Reasoning. Advances in Neural Information Processing Systems (NeurIPS); arXiv:2505.15034, 2025.
+- Tianyang Zhou, Wenbo Chen, Pierre Jinghong Liang, Leman Akoglu. Structured Prompt Optimization Advances Globally and Locally Interpretable Learning from Complex Text (eXTC). arXiv:2605.29076, 2026.
 
-<!-- src: SOURCES sec. 7 (P1-P18), ref.bib keys; open: in-text years for papers other than P1, P3, P10 are inferred from arXiv ids (and Thrampoulidis is keyed 2026 in ref.bib), check them -->
+<!-- src: references.bib (keys as in 981_project/latex/ref.bib where one exists). Authors, titles and years checked on 2026-12-15 against page 1 of the PDFs in papers/ (Barakat, Cobbe, Huang, Li, Mroueh, Schaul, Shao, Suk, Thrampoulidis, Wu 2026a, Yu: title and year; Yu's author list from the arXiv page, since page 1 defers it to the Contributions section) and, where no PDF exists, against the arXiv abstract page (Chen, Clark, Fan, Mei, Nath, Qu, Qwen, Razin, Wu 2026b, Zha, Zhou) or the Meta blog and Hugging Face model card (Llama 3.2). Year is that of the arXiv version checked, or the conference year (Mei, Zha). Venues only where printed on the PDF (Barakat, Li) or stated in SOURCES sec. 7 (Mei, Zha). -->
 
 ## Appendix
 
