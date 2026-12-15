@@ -5,7 +5,7 @@ minutes, for llm/queue.sh. The settings copy suite L (L1 revival) and suite P (p
 usage: python llm/jobs/make_mod.py"""
 POOL = "--pool $HOME/rlvr_results/llm/pools/gsm8k_verifier.json"
 CODES = "python llm/codes.py train --overlap high --opt adam --lr 1e-6 --out $OUT --rule grpo --m 0.95"
-VER = (f"python llm/codes.py train --task verifier --verifier-ref {POOL} --opt adam --lr 1e-6 --train-micro 4 "
+VER = (f"python llm/codes.py train --task verifier --verifier-ref {POOL} --opt adam --lr 1e-6 --train-micro 4 --eval-chunk 32 "
        "--out $OUT --rule grpo")
 MEM = "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
 ARMS = ["--adv mean", "--adv batch", "--ent-coef 0.01", "--ent-coef 0.1"]

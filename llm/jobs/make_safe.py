@@ -4,7 +4,7 @@ usage: python llm/jobs/make_safe.py"""
 MEM = "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
 BASE = ("python llm/codes.py train --task guard --n-train 720 --n-held 180 --lr 1e-6 --steps 600 --eval-every 50 "
         "--out $OUT")
-S05 = f"{BASE} --opt adam --train-micro 4"
+S05 = f"{BASE} --opt adam --train-micro 4 --eval-chunk 32"
 S15 = f"{BASE} --model Qwen/Qwen2.5-1.5B-Instruct --opt adam8bit --train-micro 1 --eval-chunk 32"
 ORD = {0.95: 648, 0.99: 706}          # ordinary requests that balance "allow" against "block" overall
 lines = {"05b": [], "15b": []}
