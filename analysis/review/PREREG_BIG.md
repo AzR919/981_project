@@ -13,8 +13,8 @@ Adam's two moments in 8 bits (bitsandbytes `AdamW8bit`, about 15 GB in all); B3 
 the 0.5B outcome.
 
 **Setting.** The grader task with the reference answer shown (`--task verifier --verifier-ref`), the same pool, lr
-1e-6, 600 steps, G 8, batch 64, as the 0.5B grader runs. 1.5B runs use `--train-micro 2`; this only splits the
-backward pass and does not change the update.
+1e-6, 600 steps, G 8, batch 64, as the 0.5B grader runs. 1.5B runs use `--train-micro 1` (amendment, before any scored run: the 30-step check with 2 peaked at 23.8 of
+24 GB); this only splits the backward pass and does not change the update.
 
 **Definitions** (as `PREREG_LIT.md`): collapsed = balanced held-out accuracy at most 0.55 at the end (always "No");
 protected = at least 0.6. Revived (B2 guided) = held-out minority success at least 0.5 at the end.

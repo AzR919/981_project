@@ -5,7 +5,7 @@ One run per line (a 1.5B run is about an hour), longest first.
 usage: python llm/jobs/make_big.py"""
 POOL = "--pool $HOME/rlvr_results/llm/pools/gsm8k_verifier.json"
 VER = f"python llm/codes.py train --task verifier --verifier-ref {POOL} --opt adam8bit --lr 1e-6 --out $OUT"
-BIG = "--model Qwen/Qwen2.5-1.5B-Instruct --train-micro 2 --eval-chunk 32"
+BIG = "--model Qwen/Qwen2.5-1.5B-Instruct --train-micro 1 --eval-chunk 32"
 MEM = "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
 S = range(3)
 jobs = []   # (minutes, command)
