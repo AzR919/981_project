@@ -40,7 +40,7 @@ The mechanism behind it is known. Schaul et al. [2019] show, in a contextual ban
 
 <!-- src: G4, G5, T3, L1-L5, R1, R2, R4; CONFLICTS A5 -->
 
-**Contribution 4 (scope).** At 1.5B parameters the grader collapses at $m=0.99$ but not at $0.95$, so the threshold moves with model size and our registered prediction failed. On free-form GSM8K we find no collapse (Section 7).
+**Contribution 4 (scope).** At 1.5B parameters the grader collapses at $m=0.99$ but not at $0.95$, so the threshold moves with model size and our registered prediction failed. On free-form word problems we find no collapse (Section 7).
 
 <!-- src: G7, B1-B3; open: A4 -->
 
@@ -253,19 +253,19 @@ FIGURE 3: held-out minority probability (log scale) against step for the switch 
 
 ## 7 Scope and limitations
 
-**Conclusion 9: At 1.5B parameters the collapse threshold moves to a higher skew.** With 8-bit AdamW for 600 steps, plain GRPO keeps the 1.5B grader at $m=0.9$ (BA 0.992–0.998) and $m=0.95$ (BA 0.972–0.988) and collapses it at $m=0.99$ ("Yes" $1.1\cdot10^{-9}$, $7.0\cdot10^{-9}$, $2.7\cdot10^{-6}$). Our registered prediction of a collapse at $m=0.95$ failed. This grader starts stronger (BA 0.972–0.982), and at $m=0.99$ only 10 " Yes" training items exist. Two sizes are not a trend. At 1.5B, guided groups revive the collapsed grader in 3 of 3 runs ("Yes" 0.713, 0.813, 0.854), and supervised training keeps it at $m=0.95$ (BA 0.953–0.960). TODO(A4): main text or appendix.
+**Conclusion 9: At 1.5B parameters the collapse threshold moves to a higher skew.** With 8-bit AdamW for 600 steps, plain GRPO keeps the 1.5B grader at $m=0.9$ (BA 0.992–0.998) and $m=0.95$ (BA 0.972–0.988) and collapses it at $m=0.99$ ("Yes" $1.1\cdot10^{-9}$, $7.0\cdot10^{-9}$, $2.7\cdot10^{-6}$). Our registered prediction of a collapse at $m=0.95$ failed. A possible reason, not tested, is that this grader starts stronger (BA 0.972–0.982). At $m=0.99$ only 10 " Yes" training items exist. Two sizes are not a trend. At 1.5B, guided groups revive the collapsed grader in 3 of 3 runs ("Yes" 0.713, 0.813, 0.854), and supervised training keeps it at $m=0.95$ (BA 0.953–0.960).
 
-<!-- src: G7, G8, G11, SOURCES sec. 1; open: A4 -->
+<!-- src: G7, G8, G11, SOURCES sec. 1; CONFLICTS A4 (kept in the main text) -->
 
-**Conclusion 10: On free-form GSM8K we find no collapse.** We vary the model (Qwen2.5-0.5B, Llama-3.2-1B; 3 seeds each). At lr $10^{-6}$ no training problem is lost (success at most 0.05) in 6 of 6 runs; at lr $3\cdot10^{-6}$, 1–15 are lost. Per run, 8–13 of 300 held-out problems show a significant decline. A minority solution procedure rises from 0.52–0.55 to 0.91–0.97 in 15 of 16 runs; the exception ends at 0.682, and with 16 prompts per step all three runs degrade, one to 0.000. TODO(setting): define "minority solution procedure" and the test behind "significant decline".
+**Conclusion 10: On free-form word problems we find no collapse.** On GSM8K, with Qwen2.5-0.5B and Llama-3.2-1B and 3 seeds each, no training problem is lost (success at most 0.05) at lr $10^{-6}$ in 6 of 6 runs; at lr $3\cdot10^{-6}$, 1–15 are lost. Per run, 8–13 of 300 held-out problems decline (one-sided Fisher exact test on 256 samples, Benjamini–Hochberg at $q=0.10$). We also built a direct analogue of the skew: generated word problems in which two procedures, $a(b-c)$ and $ab-c$, share one template and differ by one cue sentence. The minority procedure's success rises from 0.52–0.55 to 0.91–0.97 in 15 of 16 runs. The exception ends at 0.682, and with 16 prompts per step all three runs degrade, one to 0.000.
 
-<!-- src: B1, B2, B3 (incl. limits); CONFLICTS B9, B10 -->
+<!-- src: B1, B2, B3 (incl. limits); definitions from analysis/review/PREREG_C1.md (decline test) and PREREG_C2.md (the two procedures; generated problems, not GSM8K); CONFLICTS B9, B10 -->
 
-On multiple choice at $m=0.9$, GRPO lowers held-out minority success from 0.594–0.626 to 0.172–0.317 without collapsing it; supervised training lowers it to 0.415–0.449. At balanced letters GRPO still leaves 13–15% of minority training questions stuck, so not all of the loss is due to skew (Appendix A).
+On multiple choice at $m=0.9$, GRPO lowers held-out minority success from 0.594–0.626 to 0.172–0.317 without collapsing it; supervised training lowers it to 0.415–0.449. Appendix A has the details.
 
-<!-- src: M1, M2, M3, M6 -->
+<!-- src: M1, M2, M3 -->
 
-**Limits.** Each cell has 3 seeds, and the seed changes the data, so seed-to-seed spread mixes data and optimisation. No run uses gradient clipping. Toy results are on training prompts. Proposition 1 and the tail threshold cover the expected flow of a softmax-linear policy; finite steps, sampling and Adam are checked by simulation only, and the two-prompt model is not registered. The collapse rule does not grade how useful a kept grader is, so BA is reported beside it.
+**Limits.** Every collapse we observe is on a task with a one-token answer, under a skew that we impose. We did not look for it in an existing training run. All LLM results use one model family at two sizes. Each cell has 3 seeds, and the seed changes the data, so seed-to-seed spread mixes data and optimisation. No run uses gradient clipping. Toy results are on training prompts. Proposition 1 and the tail threshold cover the expected flow of a softmax-linear policy; finite steps, sampling and Adam are checked by simulation only, and the two-prompt model is not registered. The collapse rule does not grade how useful a kept grader is, so BA is reported beside it.
 
 <!-- src: SOURCES sec. 1 facts; E3, E5, E6, E7; CONFLICTS A13, Decision A1 -->
 
@@ -275,7 +275,7 @@ When prompts with different correct answers share parameters, GRPO can drive a m
 
 <!-- src: G2, G3, R8, E2, E3, E5, R1, R2 -->
 
-Short-term work: run the 90% grader longer with more seeds, since 1 of 9 seeds collapses by step 1,000; test more model sizes and skews to locate the moving threshold; repeat dynamic sampling at matched compute; repeat key cells with gradient clipping. Long-term work: decide whether non-negative interaction is necessary; derive the phase boundary from the uniform start; extend the analysis to finite steps, sampling and Adam; and explain why free-form tasks such as GSM8K show no collapse.
+Short-term work: run the 90% grader longer with more seeds, since 1 of 9 seeds collapses by step 1,000; test more model sizes and skews to locate the moving threshold; repeat dynamic sampling at matched compute; repeat key cells with gradient clipping. Long-term work: decide whether non-negative interaction is necessary; derive the phase boundary from the uniform start; extend the analysis to finite steps, sampling and Adam; and explain why free-form tasks such as GSM8K show no collapse. A first step is a grader that reasons before it answers, trained on a model's own solutions at their natural error rate.
 
 <!-- src: G1, G7, L1, SOURCES sec. 1, E4, E5, B1-B3 -->
 
