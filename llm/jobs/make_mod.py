@@ -9,7 +9,7 @@ VER = (f"python llm/codes.py train --task verifier --verifier-ref {POOL} --opt a
        "--out $OUT --rule grpo")
 MEM = "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
 ARMS = ["--adv mean", "--adv batch", "--ent-coef 0.01", "--ent-coef 0.1"]
-TARGET = {"long": 45, "short": 25}
+TARGET = {"long": 21, "short": 6}   # one run per line: the queue spreads them over many hosts
 jobs = {"long": [], "short": []}   # (minutes, command)
 
 for arm in ARMS:
