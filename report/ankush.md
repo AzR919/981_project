@@ -82,7 +82,7 @@ where $\kappa$ is the interference kernel of Barakat et al. [2026, eq. (5)]. Und
 
 <!-- src: P7 -->
 
-**Tasks.** Table 1 gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers " Yes" or " No"; a share $m$ of training solutions is wrong, so " Yes" is the minority. The solutions are GSM8K solutions sampled from the base Qwen2.5-0.5B model and graded by the answer key. The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in Appendix A. TODO(ref): Qwen2.5, Llama 3.2, ARC, GSM8K (`cobbe2021gsm8k`).
+**Tasks.** Table 1 gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers " Yes" or " No"; a share $m$ of training solutions is wrong, so " Yes" is the minority. The solutions are GSM8K solutions sampled from the base Qwen2.5-0.5B model and graded by the answer key. With the reference answer in the prompt, the task is to check whether the solution's final number matches it; without the reference the base model is at chance (Appendix A). The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in Appendix E. TODO(ref): Qwen2.5, Llama 3.2, ARC, GSM8K (`cobbe2021gsm8k`).
 
 <!-- src: SOURCES sec. 1, sec. 6, Notation -->
 
@@ -92,13 +92,13 @@ where $\kappa$ is the interference kernel of Barakat et al. [2026, eq. (5)]. Und
 | Grader | Qwen2.5-0.5B-Instruct | AdamW $10^{-6}$, eps $10^{-8}$, no weight decay | 8 | 64 | 500 or 600 | 1,000 solutions | 200 wrong + 200 correct |
 | Grader 1.5B | Qwen2.5-1.5B-Instruct | 8-bit AdamW $10^{-6}$ | 8 | 64 | 600 | same | same |
 | Codes | Qwen2.5-0.5B-Instruct | AdamW $10^{-6}$ | 8 | 64 | 1,000 | 1,000 | 200 per class |
-| GSM8K | Qwen2.5-0.5B, Llama-3.2-1B | AdamW $10^{-6}$, no KL, 512 tokens | 8 | 64 | 500 | 1,000 problems | 300 problems × 256 samples |
+| GSM8K | Qwen2.5-0.5B, Llama-3.2-1B | 8-bit AdamW $10^{-6}$, no KL, 512 tokens | 8 | 64 | 500 | 1,000 problems | 300 problems × 256 samples |
 
 *Table 1. Frozen settings. No run uses gradient clipping; the toy uses no KL and a uniform start.*
 
 <!-- src: SOURCES sec. 1 table and facts (no clipping), sec. 6 v3o A1 row -->
 
-**Measurement and the collapse rule.** Held-out success is an exact probability on LLM tasks except GSM8K, where it is estimated from 256 samples. For the grader, "Yes" is the mean probability of " Yes" on 200 held-out correct solutions; balanced accuracy (BA) uses 200 wrong and 200 correct ones. A run is *collapsed* when its held-out minority probability is below $10^{-3}$ at the end; for the grader we report BA beside it. Any threshold from $2\cdot10^{-3}$ to $0.09$ gives the same counts in every cell; four runs between our rule and a BA rule are listed in Appendix K. In the toy a prompt is *absorbed* when its success stays below $10^{-3}$ over the last 20% of steps, among prompts that started at or above $10^{-2}$; this is measured on the 512 training prompts, not held-out ones. A switched run is *revived* when its final minority probability is at least 0.5, the registered rule.
+**Measurement and the collapse rule.** Held-out success is an exact probability on LLM tasks except GSM8K, where it is estimated from 256 samples. For the grader, "Yes" is the mean probability of " Yes" on 200 held-out correct solutions; balanced accuracy (BA) uses 200 wrong and 200 correct ones. A run is *collapsed* when its held-out minority probability is below $10^{-3}$ at the end; for the grader we report BA beside it. Any threshold from $2\cdot10^{-3}$ to $0.09$ gives the same counts in every cell; three runs between our rule and a BA rule are listed in Appendix A. In the toy a prompt is *absorbed* when its success stays below $10^{-3}$ over the last 20% of steps, among prompts that started at or above $10^{-2}$; this is measured on the 512 training prompts, not held-out ones. A switched run is *revived* when its final minority probability is at least 0.5, the registered rule.
 
 <!-- src: SOURCES Notation, sec. 1, sec. 6; CONFLICTS Decision A1 and its justification (bimodality is not in SOURCES), A13; R1 limits ("the 0.5 rule") -->
 
@@ -164,7 +164,7 @@ RL and supervised training on one task were compared by Schaul et al. (sec. 2.5,
 
 <!-- src: G3 (incl. limits), R8 (incl. limits), G11; CONFLICTS B1, B11, B12 -->
 
-With plain SGD the outcome at $m\ge0.95$ is the same, with a shallower collapse: "Yes" ends between $6\cdot10^{-5}$ and $1.6\cdot10^{-3}$ and the grader always answers " No" (Appendix C).
+With plain SGD the outcome at $m\ge0.95$ is the same, with a shallower collapse: "Yes" ends between $6\cdot10^{-5}$ and $1.6\cdot10^{-3}$ and the grader always answers " No" (Appendix F).
 
 <!-- src: G10; CONFLICTS Decision A1 (SGD wording) -->
 
@@ -186,7 +186,7 @@ $$\dot u=m\,h(u)-(1-m)\,h(s)\,\gamma,\qquad \dot s=-m\,h(u)\,\gamma+(1-m)\,h(s)\
 
 <!-- src: E1; minimal_example.md "Setting" (|a|^2 = 1) -->
 
-**Conclusion 4: To first order, the minority starts to fall exactly when $R=\gamma m/\big((1-m)|\mathbf b|^2\big)>1$, for every reward rule.** At $u=s=0$, $\dot s=h(0)\big[(1-m)|\mathbf b|^2-m\gamma\big]$, which is negative exactly when $R>1$; $W(\tfrac12)$ is a common factor, so $R$ does not depend on the rule. The rule agrees with the exact flow at 3,263 of 3,263 grid points. In the toy the same rule gives the sign of the minority's first step in 1,080 of 1,080 runs, but it does not predict the outcome: runs with $R$ up to 7 have nothing absorbed (Appendix I).
+**Conclusion 4: To first order, the minority starts to fall exactly when $R=\gamma m/\big((1-m)|\mathbf b|^2\big)>1$, for every reward rule.** At $u=s=0$, $\dot s=h(0)\big[(1-m)|\mathbf b|^2-m\gamma\big]$, which is negative exactly when $R>1$; $W(\tfrac12)$ is a common factor, so $R$ does not depend on the rule. The rule agrees with the exact flow at 3,263 of 3,263 grid points. In the toy the same rule gives the sign of the minority's first step in 1,080 of 1,080 runs, but it does not predict the outcome: runs with $R$ up to 7 have nothing absorbed (Appendix G).
 
 <!-- src: E2, T8 (incl. limits) -->
 
@@ -200,7 +200,7 @@ The advantage gaps of GRPO at any $G$, REINFORCE and pass@$k$ are non-negative, 
 
 <!-- src: E3, E4, P1, P7, P9; minimal_example.md sec. 1; CONFLICTS Decision A6/A7, B29; TODO(A6): revise if the instructor reports an overlap with his unpublished counterexample -->
 
-**Conclusion 6: A collapsed state can persist only when $\gamma>\alpha_A/\alpha_B$. This ratio is 1 for GRPO and REINFORCE, $k$ for pass@$k$, and infinite for supervised training.** On the collapsed branch both $p_A\to1$ and $p_B\to0$, and the weights decay exponentially: $h(u)\approx C_Ae^{-\alpha_Au}$ for the majority and $h(s)\approx C_Be^{\alpha_Bs}$ for the minority. The exponents are $\alpha_A=\alpha_B=1$ for GRPO and REINFORCE; $\alpha_A=k$, $\alpha_B=1$ for pass@$k$; and $\alpha_A=1$, $\alpha_B=0$ for supervised training. Substituting these tails into the flow gives a growing solution only when $\gamma>\alpha_A/\alpha_B$ (Appendix M). Supervised training has $\alpha_B=0$, so no collapsed branch exists for any overlap. The threshold is necessary, not sufficient: the fall must also be deep enough, and how deep a fall from the uniform start gets is computed, not derived.
+**Conclusion 6: A collapsed state can persist only when $\gamma>\alpha_A/\alpha_B$. This ratio is 1 for GRPO and REINFORCE, $k$ for pass@$k$, and infinite for supervised training.** On the collapsed branch both $p_A\to1$ and $p_B\to0$, and the weights decay exponentially: $h(u)\approx C_Ae^{-\alpha_Au}$ for the majority and $h(s)\approx C_Be^{\alpha_Bs}$ for the minority. The exponents are $\alpha_A=\alpha_B=1$ for GRPO and REINFORCE; $\alpha_A=k$, $\alpha_B=1$ for pass@$k$; and $\alpha_A=1$, $\alpha_B=0$ for supervised training. Substituting these tails into the flow gives a growing solution only when $\gamma>\alpha_A/\alpha_B$ (Appendix G). Supervised training has $\alpha_B=0$, so no collapsed branch exists for any overlap. The threshold is necessary, not sufficient: the fall must also be deep enough, and how deep a fall from the uniform start gets is computed, not derived.
 
 <!-- src: E5; minimal_example.md sec. 4 -->
 
@@ -226,7 +226,7 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 
 | | Method | Task, $m$ | Kept or revived | Values | Caveat |
 |---|---|---|---|---|---|
-| **Prevention** | forward KL to the start | toy (registered A2) | 480 of 480 | 160 of 160 absorbed without it | training prompts |
+| **Prevention** | forward KL to the start | toy (registered A2) | 480 of 480 | 160 of 160 absorbed without it | training prompts; under the $10^{-3}$ rule (weaker penalties in an earlier batch pass at $10^{-3}$ but not at $10^{-2}$, Appendix M) |
 | | guided groups | grader 0.95 / 0.99 | 3 of 3 / 3 of 3 | BA 0.927–0.975 / 0.807–0.885 | dips first |
 | | supervised dose 0.1 | grader 0.95 / 0.99 | 3 of 3 / 3 of 3 | BA 0.897–0.975 / 0.778–0.912 | BA 0.50 at step 25 |
 | | forward KL 0.1 to the start | grader 0.95 / 0.99 | 3 of 3 / 3 of 3 | BA 0.938–0.960 / 0.738–0.840 | dips first |
@@ -239,7 +239,7 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 | | sign advantage $2r-1$ | codes; grader | 0 of 8 | | |
 | | update scaled by $p$ | grader 0.99 | 0 of 3 | identical to no switch | re-creation of a reweighting, not Guide itself |
 
-*Table 4. Prevention runs apply the method from step 0; revival runs switch to it after a collapse. "Kept or revived" counts runs that end above the collapse rule (prevention) or at or above 0.5 (revival). Appendix D has the remaining re-created methods.*
+*Table 4. Prevention runs apply the method from step 0; revival runs switch to it after a collapse. "Kept or revived" counts runs that end above the collapse rule (prevention) or at or above 0.5 (revival). Appendix I has the remaining re-created methods.*
 
 <!-- src: T3, G4, G5, R7, L1, L2, L4, R1, R2, R4, L5; CONFLICTS Decision A9, B2-B5, B17 -->
 
@@ -267,7 +267,7 @@ The three switches that revive share one property. Supervised training has $W(p)
 
 <!-- src: B1, B2, B3 (incl. limits); definitions from analysis/review/PREREG_C1.md (decline test) and PREREG_C2.md (the two procedures; generated problems, not GSM8K); CONFLICTS B9, B10 -->
 
-On multiple choice at $m=0.9$, GRPO lowers held-out minority success from 0.594–0.626 to 0.172–0.317 without collapsing it; supervised training lowers it to 0.415–0.449. Appendix A has the details.
+On multiple choice at $m=0.9$, GRPO lowers held-out minority success from 0.594–0.626 to 0.172–0.317 without collapsing it; supervised training lowers it to 0.415–0.449. Appendix E has the details.
 
 <!-- src: M1, M2, M3 -->
 
@@ -316,21 +316,8 @@ TODO(team).
 
 <!-- src: SOURCES sec. 7 (P1-P18), ref.bib keys; open: in-text years for papers other than P1, P3, P10 are inferred from arXiv ids (and Thrampoulidis is keyed 2026 in ref.bib), check them -->
 
-## Appendix outline
+## Appendix
 
-- **A. Multiple choice (ARC, $K=4$).** M1–M6.
-- **B. Codes task in full.** R8, R3, R6.
-- **C. Optimisers: SGD on the grader.** G9, G10.
-- **D. Re-created published methods.** L1–L5, with P10–P13 and P11b as printed.
-- **E. Group size.** R6.
-- **F. pass@$k$.** T6, R7, P14, P17.
-- **G. One-knob prevention in the toy.** T7 (open: A15). Balanced warm start: T4.
-- **H. Transformer environment.** T5, P8.
-- **I. First-step rule in the toy.** T8, E2.
-- **J. Milestone hypotheses.** T9.
-- **K. Sensitivity to the collapse threshold.** CONFLICTS Decision A1 and its justification (bimodality over 1,012 runs; the SGD run at $1.6\cdot10^{-3}$; the three runs without the reference at "Yes" 0.095–0.16); G10.
-- **L. Frozen settings.** SOURCES sections 1 and 6, every batch and suite.
-- **M. Proofs and checks of the two-prompt model.** E2, E3, E4, E5, E6, E7.
-- **N. Long-run grader at $m=0.9$.** G1 limits.
+The appendix is in `appendix.md`. Each section answers one question raised by the main text: A, what was run and measured; B, how much was predicted in advance; C, the toy result across configurations; D, the per-prompt theory; E, other LLM tasks; F, optimisers and group size; G, proofs and checks of the two-prompt model; H, single fixes in the toy; I, every other fix; J, whether protection lasts; K, where the collapse stops; L, pass@$k$ against pass@1; M, earlier toy batches.
 
-<!-- src: brief's appendix list; SOURCES row ids as named -->
+<!-- src: appendix.md -->
