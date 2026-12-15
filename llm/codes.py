@@ -457,6 +457,9 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
         raise ValueError(a.rule)
     if a.kl_beta > 0 and kl_on:
         loss = loss + a.kl_beta * kl_term(lp, ref_lp, a.kl_dir).mean()
+    if getattr(a, "ent_coef", 0.0) > 0:
+        # entropy bonus on the exact label distribution of each prompt (an entropy-regularised policy gradient)
+        loss = loss - a.ent_coef * (-(lp.exp() * lp).sum(1)).mean()
     if a.sft_dose > 0:
         minority = (target > 0).float()
         loss = loss - a.sft_dose * (minority * lp_correct).sum() / len(batch)
@@ -513,7 +516,8 @@ def warm_start(pol, task, a):
 
 
 SWITCHABLE = {"rule", "G", "adv", "passk", "kl_beta", "kl_dir", "kl_ref", "class_weight", "balance", "guided",
-              "sft_dose", "reset_every", "kl_off_after", "guided_iw", "mix_eps", "mix_is", "tango"}
+              "sft_dose", "reset_every", "kl_off_after", "guided_iw", "mix_eps", "mix_is", "tango",
+              "ent_coef"}
 
 
 def apply_switch(a, task):
@@ -582,6 +586,8 @@ def run_train(a):
         tags.append("guided")
     if a.sft_dose > 0:
         tags.append(f"dose{a.sft_dose:g}")
+    if a.ent_coef > 0:
+        tags.append(f"ent{a.ent_coef:g}")
     if a.G != 8:
         tags.append(f"G{a.G}")
     if a.guided_iw:
@@ -957,6 +963,8 @@ def make_parser():
     p.add_argument("--adv", default="grpo", help="advantage kind of calculate_advantages (grpo, rloo_k, ...)")
     p.add_argument("--passk", type=int, default=None)
     p.add_argument("--kl-beta", type=float, default=0.0)
+    p.add_argument("--ent-coef", type=float, default=0.0,
+                   help="entropy bonus: subtract ent_coef x the mean entropy of the label distribution from the loss")
     p.add_argument("--kl-dir", default="reverse", choices=["reverse", "forward"])
     p.add_argument("--reset-every", type=int, default=0, help="reference = latest policy, refreshed every N steps")
     p.add_argument("--warm-p0", type=float, default=0.0, help="class-balanced supervised warm start to this success")

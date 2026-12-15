@@ -26,7 +26,8 @@ from .policy import Policy
 from .synthetic_task import SyntheticTask, verify
 
 
-ADVANTAGES = ("grpo", "mean", "rloo", "passk", "rloo_k", "maxrl", "sign", "heckel", "virtual", "pm_alpha", "nsr")
+ADVANTAGES = ("grpo", "mean", "rloo", "passk", "rloo_k", "maxrl", "sign", "heckel", "virtual", "pm_alpha", "nsr",
+              "batch")
 
 
 def log_comb(n, k):
@@ -63,6 +64,11 @@ def calculate_advantages(rewards, kind="grpo", epsilon=1e-5, passk=None, alpha=0
     pm_alpha: GRPO, plus -alpha on all-wrong and +alpha on all-correct groups
               (RL-ZVP of Le et al. 2025 without its token-entropy factor)
     nsr:      W-REINFORCE (Zhu et al. 2025): lam if correct, -1 if wrong
+
+    batch:    REINFORCE++-style global baseline (Hu 2025): (r - batch mean) / batch std over all B x G rewards,
+              no group baseline. An all-wrong group's samples get a negative advantage when the batch mean is above
+              0; not zero-sum within a group. Computed over the rewards passed in (one micro-batch at a time when
+              the caller splits the batch)
     """
     if rewards.ndim != 2 or rewards.shape[1] < 2:
         raise ValueError("rewards must have shape (B, G), with G >= 2")
@@ -105,6 +111,9 @@ def calculate_advantages(rewards, kind="grpo", epsilon=1e-5, passk=None, alpha=0
 
     if kind == "sign":
         return 2 * rewards - 1
+
+    if kind == "batch":
+        return (rewards - rewards.mean()) / (rewards.std(unbiased=False) + epsilon)
 
     uniform = (group_mean == 0) | (group_mean == 1)
 
