@@ -1,5 +1,7 @@
 # Presentation outline: GRPO unraveled
 
+> **Record of the 2026-11-25 draft.** The A1–A5 results it marks *pending* came in afterwards: all five tests are significant after Holm (`analysis/v3o/SUMMARY.md`).
+
 Draft, 2026-11-25. Toy results only (the LLM work is set aside for now). Each slide gives a heading,
 what goes on it, and a suggested figure. Numbers come from `analysis/` and `docs/Azaan.md`. Figures: `figures/` (build with `python figures/make_figures.py`).
 Results marked *pending* wait on the replication batch (A1–A5).

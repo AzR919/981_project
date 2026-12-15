@@ -1,7 +1,7 @@
 # Final results (2026-11-25; updated 2026-11-26 with batch `v3r`)
 
 The single reference for the report: every claim we can make, its status, its numbers and the file it comes from.
-All experiments have finished and are analysed (last runs 2026-12-14: G, SGD checks). Where a row and a summary's correction block differ, the correction block wins. Scope limits, design confounds and intervals for the headline counts are in `analysis/LIMITATIONS.md`. The "x of y hold" tallies are descriptive: no correction is applied across about 95 LLM predictions, and some were informed by disclosed pilots or smoke runs (O/K, N1, N5), so read them as counts, not as a combined test.
+All experiments up to suite P have finished and are analysed (last: suites L, B and P and the check batch `chk`, 2026-12-15); suites M and S were still running when this line was updated (see `docs/EXPERIMENTS.md`). Where a row and a summary's correction block differ, the correction block wins. Scope limits, design confounds and intervals for the headline counts are in `analysis/LIMITATIONS.md`. The "x of y hold" tallies are descriptive: no correction is applied across about 95 LLM predictions, and some were informed by disclosed pilots or smoke runs (O/K, N1, N5), so read them as counts, not as a combined test.
 
 **Update of 2026-11-26.** After the instructor's feedback we added a two-prompt minimal example
 (`analysis/theory/minimal_example.md`), harm measures on the confirmatory runs (`analysis/v3o/HARM.md`) and batch
@@ -26,7 +26,7 @@ registered predictions, 19 hold and 3 fail; the failures are named below.
 | | Claim | Status | Evidence | Source |
 |---|---|---|---|---|
 | H1 | The expected GRPO update is W_G(p)·∇p | Known (Davis & Recht); reproduced | 414 configurations, vector test, cosine ≥ 0.989 | `analysis/base/FINDINGS.md` |
-| H2 | G moves the objective from p toward 2 arcsin √p | Known; reproduced (tabular) | Mixing share λ = 0, 0.23, 0.63, 0.89 at G = 2, 4, 16, 64; with sharing, 93–97% of each prompt's change comes from other prompts | `analysis/base/FINDINGS.md`, `analysis/review/a.md` |
+| H2 | G moves the objective from p toward 2 arcsin √p | Known; reproduced (tabular) | Mixing share λ = 0, 0.015, 0.22, 0.63 at G = 2, 4, 16, 64 (fitted to the tabular runs; exact 0, 0.016, 0.23, 0.65); with sharing, 93–97% of each prompt's change comes from other prompts | `analysis/phase_a/A1.md`, `analysis/base/FINDINGS.md`, `analysis/review/a.md` |
 | H3 | One effective step decides stability | **Refuted** | Best candidate misses by up to 4.7 decades; correlated tasks collapse at η = 0.003 and at a fixed flow time | `analysis/base/FINDINGS.md`, `analysis/review/SUMMARY.md` |
 | H4(a) | KL fixed points at finite G | Known (Vojnovic & Yun); reproduced | Median error about 1e-4 (960 runs) | `analysis/base/FINDINGS.md` |
 | H4(b) | Fluctuations scale with η/β | Refuted | Scale with η, but not as 1/β (pooled slopes 0.40, 0.79) | same |
@@ -101,7 +101,7 @@ registered predictions, 19 hold and 3 fail; the failures are named below.
 | The share effect also holds under small-step SGD | Exploratory (J) | Class 0 absorbed 0/80, minority 80/80 at high share, 4/40 at balance | `analysis/v3q/SUMMARY_J.md` |
 | Forward KL prevents it there | Exploratory | All 8 cells at β = 0.3 | `analysis/v3i/SUMMARY.md` |
 
-## 6. Small LLMs (Qwen2.5-0.5B, Llama-3.2-1B; for the short transfer section)
+## 6. Small LLMs (Qwen2.5-0.5B and 1.5B, Llama-3.2-1B; for the short transfer section)
 
 **Scope: Extra** (the milestone and the instructor's feedback set a toy-only project).
 
@@ -126,6 +126,9 @@ registered predictions, 19 hold and 3 fail; the failures are named below.
 | A first-order interaction measured at the start of RL predicts which runs collapse | **No** (N5, registered, 5 of 5 hold; the predictions said it would not) | After warm starts, R(m) > 1 and the Adam-style sign step point down in all 35 distinct runs, including all 18 protected; the outcome is settled by step 25; the minority success reached decides it, with the bar rising with m (about 0.65, 0.78, 0.86 at m = 0.8, 0.9, 0.95, post hoc) | `analysis/llm/N5_SUMMARY.md` |
 | On real multiple-choice questions with a skewed answer letter, GRPO leaves rewarded minority questions stuck with no gradient, and learns a stronger letter prior than supervised training | Exploratory, registered (N4: 5 of 8 hold); narrowed by review v7 | Held-out minority 0.60 → 0.24 at m = 0.9 (supervised 0.43), but this is probability moved to A (wrong B-D mass falls 0.30 → 0.02-0.03); at equal A-rate GRPO and supervised lose the same. Training questions: balanced GRPO already traps 13-15% of minority questions; the skew adds 6-11, 16-20 and 36-48 points at m = 0.5, 0.7, 0.9 over balanced GRPO at the same start success; 15% of questions that started at 0.9 or above end stuck at m = 0.9 (1% balanced). Supervised training cannot get stuck by construction | `analysis/llm/N4_SUMMARY.md`, `ADVERSARIAL_v7.md` |
 | On multiple choice, a non-vanishing push on the correct answer (supervised dose, guided groups) un-sticks and revives stuck questions, while class weights give the best held-out minority but leave 12-19% stuck; part of RL's held-out loss is RL-specific beyond the letter prior; late collapse is rare | Exploratory, registered (G: 7 of 14 hold; misses are mostly thresholds and majority cost) | m = 0.9: stuck minority training questions 50-62% under GRPO; 0 with supervised dose 0.1 or guided groups (6/6, majority cost 0.01-0.06), 0.04-0.07 with forward KL 0.1, 0.04-0.09 with pass@4, 0.12-0.19 with class weights (highest held-out, 0.53-0.57). Switching after 300 steps: guided and dose revive to 0 stuck (6/6), KL 0.1 to 0.03-0.07. Removing a fixed letter preference shrinks supervised minus GRPO from +0.13-0.25 to +0.06-0.17 (3/3). Late collapse: 0 of 12 new seeds; pooled 1/9 per arm (Wilson 0.02-0.44), both abrupt | `analysis/llm/G_SUMMARY.md` |
+| Published methods re-created against the collapse (suite L) | Exploratory, registered (L: 8 of 14 hold) | GCPO-style guided groups revive 8/8 (Guide's π-scaled version 0/8); dynamic sampling and full DAPO protect the 95% grader 3/3 but collapse the codes 3/3; RL Tango's weights protect the grader 5/5; every G from 4 to 32 collapses (40/40); after pass@4 a switch to GRPO keeps the codes minority 5/5 | `analysis/llm/LIT_SUMMARY.md` |
+| The grader at 1.5B | Exploratory, registered (B: 5 of 6 hold) | 90% protected 3/3; **95% protected 3/3** (predicted to collapse); 99% collapses 3/3 ("Yes" 1e-9 to 3e-6); supervised keeps 95% 3/3; guided groups from step 100 revive 99% 3/3; 8-bit AdamW at 0.5B matches full precision | `analysis/llm/BIG_SUMMARY.md` |
+| Prevention from step 0 with the levers that keep a push at zero success | Exploratory, registered (P: 6 of 6 hold) | Codes 95%: guided and dose 0.1 keep the minority 5/5 (GRPO 0/5); grader 95% and 99%: guided, dose and KL 0.1 each protect 3/3 (balanced accuracy 0.74–0.97; GRPO 0/3); majority 1.000 in all 22 guided/dose runs | `analysis/llm/PREV_SUMMARY.md` |
 | Shared skills explain the transfer (toy test) | Not tested fairly | Neutral shared positions dilute but don't prevent collapse; the test of positive transfer did not apply | `analysis/v3n/SUMMARY.md` |
 
 ## 7. What not to claim

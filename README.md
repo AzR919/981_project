@@ -1,6 +1,22 @@
 # 981_project
 
-Optimization Project for SFU CMPT981
+Optimization Project for SFU CMPT981: GRPO-style RL with verifiable rewards loses a minority class under class
+skew, first in a toy simulator and then in Qwen2.5 models.
+
+## Where to start
+
+- `docs/EXPERIMENTS.md`: every experiment, why it was run, where its code, write-up and raw results are.
+- `analysis/FINAL_RESULTS.md`: every claim, its status and its source; `analysis/LIMITATIONS.md`: scope and confounds.
+- The report draft is in `report/` on `main`.
+
+## Layout
+
+- `synthetic_rl/`: the toy task, policy and trainer (below). `experiments/`: the toy grids and their analysis scripts.
+- `llm/`: the LLM experiments (`codes.py`), job lists (`llm/jobs/`), GPU queue and analysis scripts.
+- `analysis/`: write-ups per batch (`v3a`–`v3r`, `llm/`), theory (`theory/`), plans, pre-registrations and reviews
+  (`review/`).
+- `formal/`: Lean proofs of the first-step algebra. `figures/`, `latex/`: figures and the report outline.
+  `tools/literature/`: literature tools. `cluster/`: CPU job scripts for the lab machines. `tests/`: unit tests.
 
 ## Shared synthetic experiment code
 
