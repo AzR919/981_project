@@ -74,7 +74,7 @@ After Holm's correction only P1 holds at 0.05.
   the minority in the LLM directly.
 - **What remains unexplained in the LLM:** a few percent of held-out problems are lost to a confident
   wrong answer in every run, at every m, while trained problems are not. The rejection-sampling
-  control (queued) tests whether that is specific to GRPO.
+  control tests whether that is specific to GRPO (it has since run: `C1_C5_SUMMARY.md`, "Held-out control").
 
 ## Deviations
 

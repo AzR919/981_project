@@ -1,5 +1,7 @@
 # Limitations (draft for the final report)
 
+> **Draft of 2026-11-21.** The current limitations (one-token answers, imposed skew, two model sizes, and the design confounds) are in `analysis/LIMITATIONS.md` on branch `vermillion` (not yet merged to `main`) and in section 7 of `report/ankush.md`.
+
 1. **Model size.**
    - We train models of 0.5B–1.7B (probes up to 3B). 7B/8B do not fit on one RTX 4090 with in-process
      sampling: vLLM's bf16 copy (about 15 GB) plus the training state is over 24 GB.

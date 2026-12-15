@@ -1,5 +1,7 @@
 # To-do (not scheduled)
 
+> **Historical list (2026-11-23).** Some items have since run or been dropped; `docs/EXPERIMENTS.md` ("Still to do") is the current list.
+
 ## MATH subset for models of 3B and above (shelf item 3)
 
 **Why.** GSM8K is nearly solved at 3B and above. Base p̂ on the first 64 train problems (model probes,
