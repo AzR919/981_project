@@ -168,7 +168,9 @@ With plain SGD the outcome at $m\ge0.95$ is the same, with a shallower collapse:
 
 <!-- src: G10; CONFLICTS Decision A1 (SGD wording) -->
 
-FIGURE 1: two panels. (a) Toy: share of minority training prompts absorbed against $m$, GRPO and supervised, for the 4 softmax-linear SGD cells (correlation 0.5 and 0.9; sampled and exact update); the other 12 cells agree and are in Appendix L. (b) Grader: held-out "Yes" (log scale) against step for GRPO at $m\in\{0.9,0.95,0.99\}$ and supervised training at $m\in\{0.95,0.99\}$, one line per seed. Caption takeaway: under skew GRPO loses the minority and supervised training on the same labels does not.
+![Figure 1](figures/fig1.png)
+
+*Figure 1. Under skew GRPO loses the minority, and supervised training on the same labels does not. (a) Toy: share of minority training prompts absorbed against the majority share $m$, for the 4 softmax-linear SGD cells; lines are medians over 20 tasks and bands the range over tasks. The supervised arm absorbs no prompt in 160 runs. The other 12 cells are in Appendix C. (b) 0.5B grader: held-out probability of " Yes" on correct solutions, one line per seed. Both methods dip in the first 10 steps; supervised training recovers and GRPO at $m\ge0.95$ does not. There are no evaluations between steps 10 and 50.*
 
 <!-- src: T1, T2, G1, G2, G3 -->
 
@@ -206,9 +208,11 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 
 <!-- src: E5, E6; analysis/theory/minimal_example/regimes.csv (rows rule = grpo, G = 8, m = 0.9; the project's own table: the independent check re-integrated the mean-rule rows, which give the same outcome classes) -->
 
-FIGURE 2: two-prompt trajectories in $(\log p_A,\log p_B)$ for $\gamma\in\{-0.5,0.5,1.0,1.2,2\}$ at fixed $m$, with the tail line for GRPO (E2, E5; `analysis/theory/minimal_example/`).
+![Figure 2](figures/fig2.png)
 
-<!-- src: E2, E5 -->
+*Figure 2. Two-prompt model, exact flow, GRPO with $G=8$, $m=0.9$: minority success against flow time for six overlaps $\gamma$. The minority never falls for $\gamma<0$, falls and returns for $0<\gamma\le1$ (after a flow time of $1.5\cdot10^{10}$ at $\gamma=1$), and keeps falling as a power of the flow time for $\gamma>1$.*
+
+<!-- src: E2, E5; regimes.csv rows reproduced to 1e-6 in log10 by make_figures.py -->
 
 ## 6 Prevention and revival
 
@@ -247,7 +251,9 @@ The three switches that revive share one property. Supervised training has $W(p)
 
 <!-- src: minimal_example.md sec. 5 (forward-KL floor), P11a, P11b, P17, P1, P3, E5; CONFLICTS A5, B16; interpretation, not a measurement -->
 
-FIGURE 3: held-out minority probability (log scale) against step for the switch runs on codes and the grader, coloured by switch, base value 0.86 marked (R1, R2, G6).
+![Figure 3](figures/fig3.png)
+
+*Figure 3. Revival after a collapse: (a) codes, $m=0.95$, switch at step 300; (b) grader, $m=0.99$, switch at step 100. One line per run. Switches that push the correct answer regardless of its probability revive 23 of 24 runs; the other switches revive 1 of 27, and 15 of those 27 coincide with their control line. Revived graders stay below the base model's 0.86.*
 
 <!-- src: R1, R2, G6 -->
 
