@@ -6,9 +6,9 @@ Ankush Singh, Simon Doan, Azaan Rehman (Simon Fraser University)
 
 ## Abstract
 
-Reinforcement learning with verifiable rewards (RLVR) trains a language model on prompts whose answers a program can check. We study GRPO, a standard RLVR algorithm, when prompts with different correct answers share parameters and one answer is correct on most training prompts. On a toy task and on a 0.5B-parameter grader, GRPO drives the probability of the minority answer below $10^{-3}$ under strong skew (6 of 6 grader runs at a 95% or 99% majority). Supervised training on the same labels keeps it. A two-prompt softmax-linear model gives the condition under which the fall starts, a sufficient condition on gradient interactions under which no prompt's success decreases, and the overlap a collapsed state needs in order to persist. Several fixes prevent the collapse. After a collapse, only updates whose push on the correct answer does not shrink with that answer's probability revive it: 23 of 24 runs, against 1 of 27 for five other switches. On free-form GSM8K we find no collapse.
+Reinforcement learning with verifiable rewards (RLVR) is increasingly used to train models that give short answers, such as graders that judge a solution correct or incorrect. In such tasks the training data are often skewed toward one answer. We study GRPO, a standard RLVR algorithm, when prompts with different correct answers share parameters and one answer is correct on most prompts. In a synthetic task and on a 0.5B-parameter grader, GRPO drives the probability of the minority answer below $10^{-3}$ under strong skew, in 6 of 6 grader runs at a 95% or 99% majority. Supervised training on the same labels does not. A two-prompt softmax-linear model gives the condition under which the fall starts, a sufficient condition under which no prompt's success decreases, and the condition under which a collapse persists. Several methods prevent the collapse. After a collapse, only updates whose push on the correct answer does not shrink with that answer's probability revive it. On free-form GSM8K we find no collapse.
 
-<!-- src: G2, G3, T1, T2, E2, E3, E5, R1, R2, B1-B3 -->
+<!-- src: G2, G3, T1, T2, E2, E3, E5, R1, R2, B1-B3; motivation: P10, P13 -->
 
 ## 1 Introduction
 
@@ -16,19 +16,23 @@ RLVR is a framework for fine-tuning a language model. The model answers prompts,
 
 <!-- src: P18 -->
 
-We study one consequence of this sharing. The training prompts have different correct answers, and one answer is correct on a share $m$ of them. Our research question is whether GRPO keeps the minority answer on the prompts where it is correct, how this compares with supervised training on the same labels, and which changes to the update prevent or reverse a loss.
+Skewed answers arise naturally in this setting. A grader trained on a model's own solutions sees mostly wrong solutions when the model is weak, so "incorrect" is the right answer on most prompts. Zha et al. [2025] train such a verifier with GRPO and report that it collapses to always predicting one label. Zhou et al. [2026] report a GRPO-trained classifier that over-predicts the majority class on one dataset. Both treat the collapse as an obstacle and add class reweighting or balancing. Neither measures when it occurs or what reverses it.
+
+<!-- src: P10, P13; TODO(check): confirm against the PDFs that neither paper measures the onset or a reversal -->
+
+We study this collapse directly. The training prompts have different correct answers, and one answer is correct on a share $m$ of them. We ask three questions. Does GRPO keep the minority answer on the prompts where it is correct? Does supervised training on the same labels behave differently? Which changes to the update prevent a loss, and which reverse one?
 
 <!-- src: none -->
 
-The mechanism is published. Schaul et al. [2019] show, in a contextual bandit with shared parameters, that negative interference creates winner-take-all regions where progress on one context stalls or reverses another. Razin et al. [2023] prove that the expected gradient for an input vanishes when its reward standard deviation under the model is small. Li, Pandey and Chen [2026] show that prompts that reject an answer push it down through the baseline. RL Tango [Zha et al., 2025] reports a verifier that collapses to always predicting $y_{\mathrm{final}}=0$. We claim no priority for the mechanism. We contribute measurements, a small exact model and a systematic test of fixes.
+The mechanism behind it is known. Schaul et al. [2019] show, in a contextual bandit with shared parameters, that negative interference creates winner-take-all regions where progress on one context stalls or reverses another. Razin et al. [2024] prove that the expected gradient for an input vanishes when its reward standard deviation under the model is small. Li, Pandey and Chen [2026] show a related push-down for wrong answers that a verifier accepts. We claim no priority for the mechanism. We contribute measurements under a controlled skew, a small exact model, and a systematic test of fixes.
 
-<!-- src: P1, P2, P8, P10; open: A5 -->
+<!-- src: P1, P2, P8; open: A5 -->
 
-**Contribution 1 (collapse under skew, not under supervised training).** In a registered toy test, the share of minority prompts absorbed is higher at $m=0.9$ than at balance on all 20 fresh tasks in all 16 cells; supervised training absorbs no prompt. On a 0.5B grader, GRPO collapses the minority answer in 6 of 6 runs at $m=0.95$ and $0.99$ and keeps it in 3 of 3 runs at $m=0.9$ over 500 steps. Supervised training keeps it at $m=0.95$ and $0.99$ (Section 4).
+**Contribution 1 (collapse under skew, not under supervised training).** In a registered toy test, the share of minority prompts absorbed is higher at $m=0.9$ than at balance on all 20 fresh tasks in all 16 cells; supervised training absorbs no prompt. On a 0.5B grader, GRPO collapses the minority answer in 6 of 6 runs at $m=0.95$ and $0.99$ and keeps it in 3 of 3 runs at $m=0.9$ over 500 steps (3 independent runs per skew). Supervised training keeps it at $m=0.95$ and $0.99$ (Section 4).
 
 <!-- src: T1, T2, G1, G2, G3 -->
 
-**Contribution 2 (a two-prompt model).** In a softmax-linear model with two prompt kinds and two answers, we give the exact first-order condition under which the minority starts to fall. We prove that non-negative pairwise interactions suffice for no prompt's success ever to decrease; this condition was suggested to us by Sharan Vaswani. We derive the overlap a collapsed state needs to persist: $\gamma>1$ for GRPO and REINFORCE, $\gamma>k$ for pass@$k$, and no finite value for supervised training (Section 5).
+**Contribution 2 (a two-prompt model).** In a softmax-linear model with two prompt kinds and two answers, we give the condition under which the minority starts to fall, to first order. We prove that non-negative pairwise interactions suffice for no prompt's success ever to decrease; this condition was suggested to us by Sharan Vaswani. We derive how large the overlap $\gamma$ between the two prompts' features must be for a collapsed state to persist: $\gamma>1$ for GRPO and REINFORCE, $\gamma>k$ for pass@$k$, and no finite value for supervised training (Section 5).
 
 <!-- src: E1-E5; CONFLICTS Decision A6/A7 -->
 
@@ -54,7 +58,7 @@ In the toy, a prompt is a feature vector $\psi(x)\in\mathbb R^{d}$ and the softm
 
 <!-- src: E1, SOURCES sec. 6 v3o A1 (MLP width 64), milestone.tex (p_x notation) -->
 
-**RLVR and GRPO.** RLVR is the framework that maximises $J_\beta(\theta)=\mathbb E_{x\sim\mathcal D}[p_x(\theta)]-\beta\,\mathbb E_{x\sim\mathcal D}\mathrm{KL}\big(\pi_\theta(\cdot\mid x)\,\|\,\pi_{\mathrm{ref}}(\cdot\mid x)\big)$ for a frozen reference $\pi_{\mathrm{ref}}$ and strength $\beta\ge0$. GRPO is one algorithm for it. For each prompt it samples $G$ responses from $\pi_{\theta_{\mathrm{old}}}$, sets $\hat A_i=(r_i-\mathrm{mean}(r_{1:G}))/\mathrm{std}(r_{1:G})$, and ascends [Shao et al., 2024, eq. (3)]
+**RLVR and GRPO.** RLVR is the framework: the objective is the expected success $J(\theta)=\mathbb E_{x\sim\mathcal D}[p_x(\theta)]$, and the only training signal is the verifier's reward. GRPO [Shao et al., 2024] is one algorithm for it. For each prompt it samples $G$ responses from $\pi_{\theta_{\mathrm{old}}}$, sets $\hat A_i=(r_i-\mathrm{mean}(r_{1:G}))/\mathrm{std}(r_{1:G})$, and ascends a clipped surrogate with a KL penalty of strength $\beta\ge0$ toward a frozen reference policy $\pi_{\mathrm{ref}}$ [Shao et al., 2024, eq. (3)]:
 
 $$\mathcal J_{\mathrm{GRPO}}(\theta)=\mathbb E\Big[\frac1G\sum_{i=1}^{G}\frac1{|y_i|}\sum_{t=1}^{|y_i|}\Big(\min\big(\rho_{i,t}\hat A_i,\ \mathrm{clip}(\rho_{i,t},1-\varepsilon,1+\varepsilon)\hat A_i\big)-\beta\,\mathbb D_{\mathrm{KL}}\big[\pi_\theta\,\|\,\pi_{\mathrm{ref}}\big]\Big)\Big],$$
 
@@ -62,23 +66,23 @@ with $\rho_{i,t}=\pi_\theta(y_{i,t}\mid x,y_{i,<t})/\pi_{\theta_{\mathrm{old}}}(
 
 $$\hat g_x=\frac1G\sum_{i=1}^{G}\frac{\hat A_i}{|y_i|}\nabla_\theta\log\pi_\theta(y_i\mid x)-\beta\,\nabla_\theta\mathrm{KL}\big(\pi_\theta(\cdot\mid x)\,\|\,\pi_{\mathrm{ref}}(\cdot\mid x)\big).$$
 
-TODO(setting): confirm one optimiser step per batch in every LLM run and $\beta=0$ in every plain-GRPO arm. KL terms appear only as fixes (Section 6).
+When every response in a group has the same reward, $\mathrm{std}(r_{1:G})=0$ and the group contributes no gradient. All our runs take one optimiser step per batch, except the re-creation of DAPO in Section 6. Plain GRPO uses $\beta=0$; KL terms appear only as fixes.
 
-<!-- src: P18; L3 limits (reverse KL only in the Tango cell); GSM8K row "no KL"; open: setting not in SOURCES -->
+<!-- src: P18; llm/codes.py (one step per batch in the main path; DAPO path takes several); N6 run configs (KL 0); zero-std groups: property of our implementation, not checked in the GRPO paper -->
 
-**Supervised training and the advantage gap.** The supervised baseline minimises $-\mathbb E_{x\sim\mathcal D}\log\pi_\theta(y^\star_x\mid x)$, where $y^\star_x$ is the correct response. With binary rewards, $\beta=0$ and the length factor ignored (exact when all responses have one length), $\mathbb E[\hat g_x]=W(p_x)\nabla_\theta p_x$ with the advantage gap $W(p)=\mathbb E[\hat A_i\mid r_i=1]-\mathbb E[\hat A_i\mid r_i=0]$. For GRPO, $W=1$ at $G=2$ and $W\to1/\sqrt{p(1-p)}$ as $G\to\infty$. Pass@$k$ training has gradient $k(1-p_x)^{k-1}\nabla p_x$ [Thrampoulidis et al., 2025]. Supervised training has $\nabla\log p_x=\nabla p_x/p_x$, that is $W=1/p$.
+**Supervised training and the advantage gap.** The supervised baseline minimises $-\mathbb E_{x\sim\mathcal D}\log\pi_\theta(y^\star_x\mid x)$, where $y^\star_x$ is the correct response. With binary rewards, $\beta=0$ and the length factor ignored (exact when all responses have one length), $\mathbb E[\hat g_x]=W(p_x)\nabla_\theta p_x$ with the advantage gap $W(p)=\mathbb E[\hat A_i\mid r_i=1]-\mathbb E[\hat A_i\mid r_i=0]$. For GRPO, $W=1$ at $G=2$ and $W\to1/\sqrt{p(1-p)}$ as $G\to\infty$. Supervised training has $\nabla\log p_x=\nabla p_x/p_x$, that is $W=1/p$.
 
-<!-- src: milestone.tex (identity and W_G values); P6 -->
+<!-- src: milestone.tex (identity and W_G values) -->
 
-**Why a minority can fall.** For a softmax-linear policy with features $\phi(x,y)$, let $d(x,y)=\phi(x,y^\star_x)-\phi(x,y)$. Then $\nabla p_x=p_x\sum_y\pi(y\mid x)\,d(x,y)$, so $\|\nabla p_x\|=O(p_x)$. Along the expected flow $\dot\theta=\sum_{x'}q_{x'}W(p_{x'})\nabla p_{x'}$,
+**Interaction between prompts.** Along the expected update $\dot\theta=\sum_{x'}q_{x'}W(p_{x'})\nabla_\theta p_{x'}$, the success of prompt $x$ changes as
 
-$$\dot p_x=\sum_{x'}q_{x'}\,W(p_{x'})\,\kappa(x,x'),\qquad \kappa(x,x')=\langle\nabla p_x,\nabla p_{x'}\rangle,$$
+$$\dot p_x=\sum_{x'}q_{x'}\,W(p_{x'})\,\kappa(x,x'),\qquad \kappa(x,x')=\langle\nabla_\theta p_x,\nabla_\theta p_{x'}\rangle,$$
 
-the kernel of Barakat et al. [2026, eq. (5)]. Under skew the majority terms dominate, and a negative $\kappa$ between a minority and a majority prompt makes the minority fall. The minority's own term, $q_xW(p_x)\nabla p_x$, has norm $O(W(p_x)p_x)$, which vanishes as $p_x\to0$ for every RL weight above (GRPO at $G\to\infty$: $W(p)p=\sqrt{p/(1-p)}$). Under supervised training $W(p)p=1$ and it does not vanish.
+where $\kappa$ is the interference kernel of Barakat et al. [2026, eq. (5)]. Under skew the majority terms carry weight $m$. A negative $\kappa$ between a minority and a majority prompt therefore lowers the minority's success. Section 5 studies when this happens and when it is permanent.
 
-<!-- src: minimal_example.md sec. 1 (gradient formula); P7; mechanism credited to P1, P2, P8 -->
+<!-- src: P7 -->
 
-**Tasks.** Table 1 gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers " Yes" or " No"; a share $m$ of training solutions is wrong, so " Yes" is the minority. The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in Appendix A. TODO(setting): source of the grader's problems and solutions. TODO(ref): Qwen2.5, Llama 3.2, ARC, GSM8K (`cobbe2021gsm8k`).
+**Tasks.** Table 1 gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers " Yes" or " No"; a share $m$ of training solutions is wrong, so " Yes" is the minority. The solutions are GSM8K solutions sampled from the base Qwen2.5-0.5B model and graded by the answer key. The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in Appendix A. TODO(ref): Qwen2.5, Llama 3.2, ARC, GSM8K (`cobbe2021gsm8k`).
 
 <!-- src: SOURCES sec. 1, sec. 6, Notation -->
 
@@ -94,7 +98,7 @@ the kernel of Barakat et al. [2026, eq. (5)]. Under skew the majority terms domi
 
 <!-- src: SOURCES sec. 1 table and facts (no clipping), sec. 6 v3o A1 row -->
 
-**Measurement and the collapse rule.** Held-out success is an exact probability on LLM tasks except GSM8K, where it is estimated from 256 samples. For the grader, "Yes" is the mean probability of " Yes" on 200 held-out correct solutions; balanced accuracy (BA) uses 200 wrong and 200 correct ones. A run is *collapsed* when its held-out minority probability is below $10^{-3}$ at the end; for the grader we report BA beside it. Any threshold from $2\cdot10^{-3}$ to $0.09$ gives the same counts in every cell; four runs between our rule and a BA rule are listed in Appendix K. In the toy a prompt is *absorbed* when its success stays below $10^{-3}$ over the last 20% of steps, among prompts that started at or above $10^{-2}$; this is measured on the 512 training prompts, not held-out ones. A switched run is *revived* when its final minority probability is at least 0.5 (TODO(check): confirm this rule for R1, R2, R4, R5).
+**Measurement and the collapse rule.** Held-out success is an exact probability on LLM tasks except GSM8K, where it is estimated from 256 samples. For the grader, "Yes" is the mean probability of " Yes" on 200 held-out correct solutions; balanced accuracy (BA) uses 200 wrong and 200 correct ones. A run is *collapsed* when its held-out minority probability is below $10^{-3}$ at the end; for the grader we report BA beside it. Any threshold from $2\cdot10^{-3}$ to $0.09$ gives the same counts in every cell; four runs between our rule and a BA rule are listed in Appendix K. In the toy a prompt is *absorbed* when its success stays below $10^{-3}$ over the last 20% of steps, among prompts that started at or above $10^{-2}$; this is measured on the 512 training prompts, not held-out ones. A switched run is *revived* when its final minority probability is at least 0.5, the registered rule.
 
 <!-- src: SOURCES Notation, sec. 1, sec. 6; CONFLICTS Decision A1 and its justification (bimodality is not in SOURCES), A13; R1 limits ("the 0.5 rule") -->
 
@@ -111,7 +115,7 @@ Our setting has four ingredients: several prompts, shared parameters, different 
 | Paper | Policy class | Prompts | Group size / gradient | KL | What it shows | Relation |
 |---|---|---|---|---|---|---|
 | Schaul et al. [2019] | softmax, linear logits, shared bias | bandit; exact for 2 contexts × 2 arms | REINFORCE, expected | not stated | interference creates winner-take-all regions | neighbour: no skew, no normalisation |
-| Razin et al. [2023] | any autoregressive softmax | one input | exact expected | not stated | gradient vanishes when reward std is small | one prompt |
+| Razin et al. [2024] | any autoregressive softmax | one input | exact expected | not stated | gradient vanishes when reward std is small | one prompt |
 | Mei et al. [2020] | tabular softmax | not stated | exact | not stated | slowed near suboptimal corners, not stuck | no sharing |
 | Mroueh [2025] | all policies | decoupled | exact success probability | to the reference | $p_{\mathrm{ref}}=0$ stays at 0 | no sharing |
 | Suk and Duan [2025] | general parametric | one (many in App. G) | exact expected direction | dropped | step-size thresholds | one prompt |
@@ -248,7 +252,7 @@ FIGURE 3: two-prompt trajectories in $(\log p_A,\log p_B)$ for $\gamma\in\{-0.5,
 
 <!-- src: R1, G6, R2, R4, R5; CONFLICTS B3, B5 -->
 
-The three switches that revive share one property. Supervised training has $W(p)p=1$ (Section 2). Forward KL to the pre-RL model adds a pull $\beta(p_{\mathrm{ref}}-p)$ on the prompt's margin, which tends to $\beta p_{\mathrm{ref}}>0$ as $p\to0$. Guided groups insert a correct response with advantage $\sqrt{G-1}$ (GCPO, eq. 7), whether or not the policy samples it. The other switches keep the factor $p$: balanced batches and class weights change $q_x$; $G=64$ and pass@4 change $W$; KL to the collapsed model has $p_{\mathrm{ref}}\approx0$; the sign advantage still needs a sampled correct answer; importance correction restores the factor $p$ that exploration removed. This matches Section 5, where no collapsed branch exists when $\alpha_B=0$. The principle is in Schaul et al. (sec. 3.1), Mei et al. [2020], Guide's Theorem 1 and POPE; we claim the systematic test, not the principle.
+The three switches that revive share one property. Supervised training has $W(p)=1/p$ (Section 2), and $\|\nabla p_x\|$ is proportional to $p_x$ (proof of Proposition 1), so its push does not shrink as $p_x\to0$. Forward KL to the pre-RL model adds a pull $\beta(p_{\mathrm{ref}}-p)$ on the prompt's margin, which tends to $\beta p_{\mathrm{ref}}>0$ as $p\to0$. Guided groups insert a correct response with advantage $\sqrt{G-1}$ (GCPO, eq. 7), whether or not the policy samples it. The other switches keep the factor $p$: balanced batches and class weights change $q_x$; $G=64$ and pass@4 change $W$; KL to the collapsed model has $p_{\mathrm{ref}}\approx0$; the sign advantage still needs a sampled correct answer; importance correction restores the factor $p$ that exploration removed. This matches Section 5, where no collapsed branch exists when $\alpha_B=0$. The principle is in Schaul et al. (sec. 3.1), Mei et al. [2020], Guide's Theorem 1 and POPE; we claim the systematic test, not the principle.
 
 <!-- src: minimal_example.md sec. 5 (forward-KL floor), P11a, P11b, P17, P1, P3, E5; CONFLICTS A5, B16; interpretation, not a measurement -->
 
