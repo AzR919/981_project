@@ -33,18 +33,18 @@ while true; do
   # Hosts running one of our jobs now (a host that does not answer counts as busy, to stay under the cap).
   BUSY=0
   for H in "${HOSTS[@]}"; do
-    R=$(ssh -n -o ConnectTimeout=20 "$H" 'tmux ls 2>/dev/null | grep -q "^llm_" && echo yes || echo no' 2>/dev/null)
+    R=$(ssh ${SSH_CONFIG:+-F "$SSH_CONFIG"} -n -o ConnectTimeout=20 "$H" 'tmux ls 2>/dev/null | grep -q "^llm_" && echo yes || echo no' 2>/dev/null)
     [ "$R" = no ] || BUSY=$((BUSY + 1))
   done
   for H in "${HOSTS[@]}"; do
     [ "$BUSY" -lt "$MAX_JOBS" ] || break
-    IDLE=$(ssh -n -o ConnectTimeout=20 "$H" '! tmux ls 2>/dev/null | grep -q "^llm_" && \
+    IDLE=$(ssh ${SSH_CONFIG:+-F "$SSH_CONFIG"} -n -o ConnectTimeout=20 "$H" '! tmux ls 2>/dev/null | grep -q "^llm_" && \
       ! who | awk "{print \$1}" | grep -qvx "$(whoami)" && \
       [ "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader | wc -l)" -eq 0 ] && echo yes' 2>/dev/null)
     [ "$IDLE" = yes ] || continue
     LAST=$(awk -v h="$H" '$2 == h {t = $1} END {print t}' "$PLACED")
     if [ -n "$LAST" ] && [ "$(grep -c "^$LAST $H\$" "$PLACED")" -le 2 ]; then
-      ENDED=$(ssh -n -o ConnectTimeout=20 "$H" "ls ~/rlvr_results/llm/$LAST/\$(hostname)/ 2>/dev/null | grep -cE '^(DONE|FAILED)\$'" 2>/dev/null)
+      ENDED=$(ssh ${SSH_CONFIG:+-F "$SSH_CONFIG"} -n -o ConnectTimeout=20 "$H" "ls ~/rlvr_results/llm/$LAST/\$(hostname)/ 2>/dev/null | grep -cE '^(DONE|FAILED)\$'" 2>/dev/null)
       [ -z "$ENDED" ] && continue                      # host did not answer: decide next round
       if [ "$ENDED" = 0 ]; then
         K=$((10#${LAST##*_}))
