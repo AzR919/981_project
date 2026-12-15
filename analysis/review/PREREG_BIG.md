@@ -2,7 +2,8 @@
 
 Written and committed before any suite-B training run. Jobs: `llm/jobs/make_big.py` → `llm/jobs/big.txt`
 (21 runs, about 18 GPU-hours). Results: `~/rlvr_results/llm/big_NN/`. Line 0 (`big_00`, seed 99, 30 steps) is a
-memory and speed check, not scored; if it runs out of memory, `--train-micro` is lowered before the scored lines start
+memory and speed check, not scored (amendment, before any scored run: its first try ran out of memory in the first
+no-gradient evaluation, 256 prompts at once, so 1.5B runs add `--eval-chunk 32`, which changes memory only); if it runs out of memory, `--train-micro` is lowered before the scored lines start
 (it only splits the backward pass).
 
 **Why.** Every result after C1 uses one 0.5B model. The novelty survey named a 1.5B–7B check as the main thing a

@@ -52,6 +52,7 @@ CONS = "bdfgklmnprstvz"
 VOWELS = "aeiou"
 LABEL_CANDIDATES = ["kip", "zun", "mox", "dap", "rul", "fen", "tov", "bix", "lun", "gek", "wop", "sav", "nim", "zat"]
 MODEL_DEFAULT = "Qwen/Qwen2.5-0.5B-Instruct"
+EVAL_CHUNK = 256     # prompts per no-gradient forward pass (--eval-chunk; lower for the 1.5B model)
 FILLER = 5          # filler words per code; the cue makes 6
 CUE_SLOT = 3
 
@@ -287,7 +288,8 @@ class Policy:
         return torch.log_softmax(logits, dim=-1)
 
     @torch.no_grad()
-    def evaluate(self, items, chunk=256):
+    def evaluate(self, items, chunk=None):
+        chunk = chunk or EVAL_CHUNK
         lp = []
         for i in range(0, len(items), chunk):
             batch = items[i:i + chunk]
@@ -462,8 +464,10 @@ def loss_for(policy, batch, a, gen, ref_lp=None, kl_on=True, info=None):
 
 
 @torch.no_grad()
-def all_logp(policy, items, chunk=256):
-    """log pi over all K labels for every item, (N, K), on the device."""
+@torch.no_grad()
+def all_logp(policy, items, chunk=None):
+    """log pi over all K labels for every item, (N, K), on the device (no gradient: references, old policy, eval)."""
+    chunk = chunk or EVAL_CHUNK
     return torch.cat([policy.logp([x["prompt"] for x in items[i:i + chunk]]).float()
                       for i in range(0, len(items), chunk)])
 
@@ -1009,6 +1013,8 @@ def make_parser():
     p.add_argument("--micro", type=int, default=32, help="micro-batch of the push mode")
     p.add_argument("--train-micro", type=int, default=0,
                    help="split each training batch into parts of this size and accumulate (0 = one pass)")
+    p.add_argument("--eval-chunk", type=int, default=256,
+                   help="prompts per no-gradient forward pass (evaluation, references); memory only, not the result")
     p.add_argument("--eval-every", type=int, default=25)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--name", default=None)
@@ -1019,6 +1025,8 @@ def make_parser():
 def main():
     p = make_parser()
     a = p.parse_args()
+    global EVAL_CHUNK
+    EVAL_CHUNK = a.eval_chunk
     if a.pool is None:
         a.pool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pools",
                               "gsm8k_verifier.json" if a.task == "verifier" else "arc4.json")
