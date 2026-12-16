@@ -501,6 +501,8 @@ The statement is about the derivative at the start (``first order''); for a fini
 
 So the condition needs non-negative feature inner products within a class and, across classes, non-positive ones for $K=2$ and zero ones for $K\ge3$, since the factor then takes both signs. In the two-prompt model the classes differ and $K=2$, so the condition reads $\gamma=\langle\mathbf a,\mathbf b\rangle\le0$. Tabular parameters, $\phi(x,y)=e_x\otimes e_y$, make every cross-prompt inner product zero, so they satisfy it with equality; this is the case in which the milestone found no decrease in 2,268 runs (\cref{app:D}).
 
+\emph{Close relatives.} Close relatives of \cref{prop:1} are \citeauthor{schaul2019ray}'s~\citeyearpar{schaul2019ray} exact $2\times2$ analysis, \citeauthor{barakat2026prompt}'s~\citeyearpar{barakat2026prompt} two-prompt example (App. C.2: a shared logistic parameter biased toward the majority action, one step, pass@$k$) and \citeauthor{fan2026sharpening}'s~\citeyearpar{fan2026sharpening} Assumption 3.1, that logit gradients be non-negatively aligned.
+
 \emph{The first-step converse for $K=2$.} For $K=2$, $\nabla p_x=p_x(1-p_x)\,d_x$ with $d_x$ the single difference vector, so at the uniform start $\nabla p_x=d_x/4$. For two prompt kinds with shares $q_x$ and $q_{x'}$, $\dot p_x=\tfrac{W(1/2)}{16}\big[q_x|d_x|^2+q_{x'}\langle d_x,d_{x'}\rangle\big]$. If $\langle d_x,d_{x'}\rangle<0$, prompt $x$ falls at the first step as soon as $q_{x'}/q_x>|d_x|^2/|\langle d_x,d_{x'}\rangle|$; in the model this is $R>1$. A violated condition plus enough skew therefore gives a first-step fall. Nothing here shows that the fall persists, and nothing covers $K\ge3$: necessity in general is unproved.
 
 \subsection{The persistence threshold}\label{app:G.4}
@@ -782,6 +784,27 @@ Guide, \citet{nath2025adaptive} (P11b) & Samples hinted rollouts, which are off-
 pass@$k$ training, \citet{chen2025passk} (P14) & Recipe: train with pass@$k$, then continue with pass@1 training on the resulting model (sec. 3.5, p. 12); 7B and 32B & pass@4, then a switch to plain GRPO (R7) & codes kept 5 of 5 after the switch; grader collapses in 2 of 3 & The registered prediction for codes failed (\cref{app:L}) \\
 \end{xltabular}
 \end{apptable}
+
+\begin{apptable}
+\setlength{\tabcolsep}{3pt}
+\begin{xltabular}{\linewidth}{@{}>{\hsize=0.8\hsize}Y>{\hsize=0.9\hsize}Y>{\hsize=0.7\hsize}Y>{\hsize=1.4\hsize}Y>{\hsize=1.2\hsize}Y@{}}
+\caption{Rows moved from \cref{tab:4} (prevention). The other rows moved from \cref{tab:4}, dynamic sampling (DAPO), balance then filter (eXTC) and $1/\sqrt{\text{count}}$ class weights (prevention), and the sign advantage $2r-1$ and the update scaled by $p$ (revival), appear with the same values in \cref{tab:I.1}.}\label{tab:I.moved}\\
+\toprule
+Method & Task, $m$ & Kept & Values & Caveat \\
+\midrule
+\endfirsthead
+\bottomrule
+\endlastfoot
+pass@4 reward & codes 0.95; grader 0.95 & 5 of 5; 3 of 3 & minority 0.864--0.949 at step 500; ``Yes'' 0.771--0.847 at step 300 & lost on the grader after a switch back to GRPO (2 of 3) \\
+\end{xltabular}
+\end{apptable}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics{figures/fig3.pdf}
+\caption{Revival after a collapse: (a) codes, $m=0.95$, switch at step 300; (b) grader, $m=0.99$, switch at step 100. One line per run. Switches that push the correct answer regardless of its probability revive 23 of 24 runs; the other switches revive 1 of 27, and 15 of those 27 coincide with their control line. Revived graders stay below the base model's 0.86.}
+\label{fig:3}
+\end{figure}
 
 Many methods prevent the collapse, at a cost on the grader: every preventing method dips first, and at $m=0.99$ all nine guided, dose and KL runs sit at BA 0.50 at step 25 before they recover, at lower accuracy than at $m=0.95$. On codes, reverse KL prevents the collapse only at strength 0.3 or more at $m=0.8$ and only at strength 1 at $m=0.95$, and frequent resets weaken it (every 10 steps: 2 of 3 and 0 of 3). Three caveats travel with the published methods: dynamic sampling is not compute-matched, balance-then-filter needs class labels, and the Tango cell uses a different setting from every other cell. On multiple choice every fix leaves the held-out minority below its base value, and the guided, dose and supervised ranges overlap.
 
