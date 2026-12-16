@@ -110,7 +110,7 @@ The mechanism behind it is known. \citet{schaul2019ray} show, in a contextual ba
 
 In the toy, a prompt is a feature vector $\psi(x)\in\mathbb R^{d}$ and the softmax-linear policy is $\pi_\Theta(y\mid x)=\exp\big((\Theta\psi(x))_y\big)/\sum_{y'=1}^{K}\exp\big((\Theta\psi(x))_{y'}\big)$ with $\Theta\in\mathbb R^{K\times d}$; the MLP variant replaces $\psi(x)$ by a learned hidden layer of width 64. The success probability is $p_x(\theta)=\sum_y\pi_\theta(y\mid x)\,r(x,y)$.
 
-\paragraph{RLVR and GRPO.} RLVR is the framework: the objective is the expected success $J(\theta)=\mathbb E_{x\sim\mathcal D}[p_x(\theta)]$, and the only training signal is the verifier's reward. GRPO \citep{shao2024deepseekmath} is one algorithm for it. For each prompt it samples $G$ responses from $\pi_{\theta_{\mathrm{old}}}$, sets $\hat A_i=(r_i-\mathrm{mean}(r_{1:G}))/\mathrm{std}(r_{1:G})$, and ascends a clipped surrogate with a KL penalty of strength $\beta\ge0$ toward a frozen reference policy $\pi_{\mathrm{ref}}$ \citep[eq.~(3)]{shao2024deepseekmath}:
+\paragraph{RLVR and GRPO.} RLVR maximises the expected success $J(\theta)=\mathbb E_{x\sim\mathcal D}[p_x(\theta)]$, with the verifier's reward as the only training signal. For each prompt, GRPO \citep{shao2024deepseekmath} samples $G$ responses from $\pi_{\theta_{\mathrm{old}}}$, sets $\hat A_i=(r_i-\mathrm{mean}(r_{1:G}))/\mathrm{std}(r_{1:G})$, and ascends a clipped surrogate with a KL penalty of strength $\beta\ge0$ toward a frozen reference policy $\pi_{\mathrm{ref}}$ \citep[eq.~(3)]{shao2024deepseekmath}:
 
 \begin{multline*}
 \mathcal J_{\mathrm{GRPO}}(\theta)=\mathbb E\Big[\frac1G\sum_{i=1}^{G}\frac1{|y_i|}\sum_{t=1}^{|y_i|}\Big(\min\big(\rho_{i,t}\hat A_i,\ \mathrm{clip}(\rho_{i,t},1-\varepsilon,1+\varepsilon)\hat A_i\big)\\
@@ -123,7 +123,7 @@ with $\rho_{i,t}=\pi_\theta(y_{i,t}\mid x,y_{i,<t})/\pi_{\theta_{\mathrm{old}}}(
 \hat g_x=\frac1G\sum_{i=1}^{G}\frac{\hat A_i}{|y_i|}\nabla_\theta\log\pi_\theta(y_i\mid x)-\beta\,\nabla_\theta\mathrm{KL}\big(\pi_\theta(\cdot\mid x)\,\|\,\pi_{\mathrm{ref}}(\cdot\mid x)\big).
 \]
 
-When every response in a group has the same reward, $\mathrm{std}(r_{1:G})=0$ and the group contributes no gradient. All our runs take one optimiser step per batch, except the re-creation of DAPO in \cref{sec:6}. Plain GRPO uses $\beta=0$; KL terms appear only as fixes.
+A group whose rewards are all equal has $\mathrm{std}(r_{1:G})=0$ and contributes no gradient. All our runs take one optimiser step per batch, except the DAPO re-creation (\cref{app:I}). Plain GRPO uses $\beta=0$; KL terms appear only as fixes.
 
 \paragraph{Supervised training and the advantage gap.} The supervised baseline minimises $-\mathbb E_{x\sim\mathcal D}\log\pi_\theta(y^\star_x\mid x)$, where $y^\star_x$ is the correct response. With binary rewards, $\beta=0$ and the length factor ignored (exact when all responses have one length), $\mathbb E[\hat g_x]=W(p_x)\nabla_\theta p_x$ with the advantage gap $W(p)=\mathbb E[\hat A_i\mid r_i=1]-\mathbb E[\hat A_i\mid r_i=0]$. For GRPO, $W=1$ at $G=2$ and $W\to1/\sqrt{p(1-p)}$ as $G\to\infty$. Supervised training has $\nabla\log p_x=\nabla p_x/p_x$, that is $W=1/p$.
 
@@ -133,31 +133,13 @@ When every response in a group has the same reward, $\mathrm{std}(r_{1:G})=0$ an
 \dot p_x=\sum_{x'}q_{x'}\,W(p_{x'})\,\kappa(x,x'),\qquad \kappa(x,x')=\langle\nabla_\theta p_x,\nabla_\theta p_{x'}\rangle,
 \]
 
-where $\kappa$ is the interference kernel of \citet[eq.~(5)]{barakat2026prompt}. Under skew the majority terms carry weight $m$. A negative $\kappa$ between a minority and a majority prompt therefore lowers the minority's success. \cref{sec:5} studies when this happens and when it is permanent.
+where $\kappa$ is the interference kernel of \citet[eq.~(5)]{barakat2026prompt}. Under skew the majority terms carry weight $m$, so a negative $\kappa$ between a minority and a majority prompt lowers the minority's success. \cref{sec:5} studies when this happens and when it is permanent.
 
-\paragraph{Tasks.} \cref{tab:1} gives the frozen settings. The toy has 512 prompts, $K=3$ classes and 16 features with correlation 0.5 or 0.9. The grader reads a problem, a reference answer and a candidate solution and answers ``\ Yes'' or ``\ No''; a share $m$ of training solutions is wrong, so ``\ Yes'' is the minority. The solutions are GSM8K solutions sampled from the base Qwen2.5-0.5B model and graded by the answer key. With the reference answer in the prompt, the task is to check whether the solution's final number matches it; without the reference the base model is at chance (\cref{app:A}). The codes task asks for one of $K=2$ invented label tokens. Multiple choice (ARC, $K=4$) is in \cref{app:E}. Models and datasets: Qwen2.5 \citep{qwen2025qwen25}, Llama 3.2 \citep{meta2024llama32}, ARC \citep{clark2018arc}, GSM8K \citep{cobbe2021gsm8k}.
+\paragraph{Tasks.} \cref{app:A} gives all frozen settings. The grader reads a GSM8K problem, a reference answer and a solution sampled from the base Qwen2.5-0.5B model, and answers ``\ Yes'' or ``\ No''; a share $m$ of training solutions is wrong, so ``\ Yes'' is the minority. With the reference answer in the prompt, the task is to check whether the solution's final number matches it; without it the base model is at chance (\cref{app:A}). The grader is Qwen2.5-0.5B-Instruct trained with AdamW at learning rate $10^{-6}$, $G=8$ and 64 prompts per step for 500 or 600 steps on 1,000 solutions, and measured on 200 wrong and 200 correct held-out solutions. The codes task asks for one of $K=2$ invented label tokens; multiple choice (ARC, $K=4$) is in \cref{app:E}. Models and datasets: Qwen2.5 \citep{qwen2025qwen25}, Llama 3.2 \citep{meta2024llama32}, ARC \citep{clark2018arc}, GSM8K \citep{cobbe2021gsm8k}.
 
-\begin{table}[t]
-\caption{Frozen settings. No run uses gradient clipping; the toy uses no KL and a uniform start.}
-\label{tab:1}
-\centering\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabularx}{\linewidth}{@{}l>{\hsize=1.2\hsize}Y>{\hsize=1.55\hsize}Y>{\hsize=0.6\hsize}Yll>{\hsize=0.8\hsize}Y>{\hsize=0.85\hsize}Y@{}}
-\toprule
-Task & Policy & Optimiser & $G$ & \begin{tabular}[b]{@{}l@{}}Prompts/\\step\end{tabular} & Steps & Training set & Measured on \\
-\midrule
-Toy & softmax-linear or MLP & SGD 0.01--30, 1,000--20,000 steps; Adam $10^{-4}$--$3\cdot10^{-2}$, 5,000 steps & 8 (batch 32) or exact & --- & --- & 512 prompts & training prompts \\
-Grader & Qwen2.5-0.5B-Instruct & AdamW $10^{-6}$, eps $10^{-8}$, no weight decay & 8 & 64 & 500 or 600 & 1,000 solutions & 200 wrong + 200 correct \\
-Grader 1.5B & Qwen2.5-1.5B-Instruct & 8-bit AdamW $10^{-6}$ & 8 & 64 & 600 & same & same \\
-Codes & Qwen2.5-0.5B-Instruct & AdamW $10^{-6}$ & 8 & 64 & 1,000 & 1,000 & 200 per class \\
-GSM8K & Qwen2.5-0.5B, Llama-3.2-1B & 8-bit AdamW $10^{-6}$, no KL, 512 tokens & 8 & 64 & 500 & 1,000 problems & 300 problems $\times$ 256 samples \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\paragraph{Measurement and the collapse rule.} On LLM tasks held-out success is an exact probability, except on GSM8K (256 samples). For the grader, ``Yes'' is the mean probability of ``\ Yes'' on the held-out correct solutions; balanced accuracy (BA) uses all 400. A run is \emph{collapsed} when its held-out minority probability ends below $10^{-3}$; for the grader we report BA beside it. Any threshold from $2\cdot10^{-3}$ to $0.09$ gives the same counts in every cell; three runs between our rule and a BA rule are in \cref{app:A}. A toy prompt is \emph{absorbed} when its success stays below $10^{-3}$ over the last 20\% of steps, among prompts that started at or above $10^{-2}$; this is on the 512 training prompts, not held-out ones. A switched run is \emph{revived} when its final minority probability is at least 0.5 (registered rule).
 
-\paragraph{Measurement and the collapse rule.} Held-out success is an exact probability on LLM tasks except GSM8K, where it is estimated from 256 samples. For the grader, ``Yes'' is the mean probability of ``\ Yes'' on 200 held-out correct solutions; balanced accuracy (BA) uses 200 wrong and 200 correct ones. A run is \emph{collapsed} when its held-out minority probability is below $10^{-3}$ at the end; for the grader we report BA beside it. Any threshold from $2\cdot10^{-3}$ to $0.09$ gives the same counts in every cell; three runs between our rule and a BA rule are listed in \cref{app:A}. In the toy a prompt is \emph{absorbed} when its success stays below $10^{-3}$ over the last 20\% of steps, among prompts that started at or above $10^{-2}$; this is measured on the 512 training prompts, not held-out ones. A switched run is \emph{revived} when its final minority probability is at least 0.5, the registered rule.
-
-\paragraph{Seeds.} Each cell has 3 seeds (5 for some codes cells and the RL Tango cells). The seed sets the training subset, the held-out set and, on codes, the label tokens; arms with the same seed and $m$ share the training subset. Replayed control runs are never counted twice. We report per-seed values or ranges, not means with error bars.
+\paragraph{Seeds.} Each cell has 3 seeds (5 for some codes cells and the RL Tango cells). The seed changes the data (\cref{app:A}); arms with the same seed and $m$ share the training subset. Replayed control runs are never counted twice. We report per-seed values or ranges, not means with error bars.
 
 \section{Related work as special cases}\label{sec:3}
 
@@ -190,7 +172,7 @@ RL and supervised training on one task were compared by \citeauthor{schaul2019ra
 
 \section{Collapse under skew}\label{sec:4}
 
-\paragraph{Setup.} In the toy (registered test A1) we vary $m\in\{1/3,0.5,0.7,0.9\}$, the architecture (linear, MLP), the correlation (0.5, 0.9), the optimiser (SGD, Adam) and the update (sampled, exact): 16 cells, each on 20 fresh tasks. On the grader we vary $m\in\{0.9,0.95,0.99\}$ and the method (GRPO, supervised); on codes, $m$ and the method. The rest is frozen (\cref{tab:1}). Predictions for A1 were committed before any result existed; five registered tests form one Holm family, with no single primary test.
+\paragraph{Setup.} In the toy (registered test A1) we vary $m\in\{1/3,0.5,0.7,0.9\}$, the architecture (linear, MLP), the correlation (0.5, 0.9), the optimiser (SGD, Adam) and the update (sampled, exact): 16 cells, each on 20 fresh tasks. On the grader we vary $m\in\{0.9,0.95,0.99\}$ and the method (GRPO, supervised); on codes, $m$ and the method. The rest is frozen (\cref{app:A}). Predictions for A1 were committed before any result existed; five registered tests form one Holm family, with no single primary test.
 
 \conclusion{1}{In the toy, skew raises the share of minority prompts absorbed, and supervised training absorbs none.} The absorbed share is higher at $m=0.9$ than at $m=1/3$ on 20 of 20 tasks in each of the 16 cells ($p=9.5\cdot10^{-7}$, Holm $4.8\cdot10^{-6}$). At $m=0.9$ the rate is 0.37--1.00; at balance it is at most 0.045. Supervised cross-entropy on the same prompts and labels absorbs no prompt in 320 runs. That arm uses one setting, not matched in training time, and in the MLP cell at correlation 0.9 it barely learns (median final minority success at $m=0.9$: 0.152, against 0.754--0.9995 in the other cells). All toy numbers are on training prompts.
 
@@ -227,9 +209,9 @@ With plain SGD the outcome at $m\ge0.95$ is the same, with a shallower collapse:
 
 \section{A two-prompt model}\label{sec:5}
 
-We isolate the mechanism in the smallest setting that shows it. This is a minimal model, not a registered test: its numbers were seen before the pre-registration was written.
+This minimal model is not registered: its numbers were seen before the pre-registration.
 
-\paragraph{Setting.} There are $K=2$ answers and two prompt kinds. Majority prompts have features $\mathbf a=(1,0)$, correct answer 0 and share $m$. Minority prompts have features $\mathbf b=(\gamma,\tfrac12)$, correct answer 1 and share $1-m$; $\gamma=\mathbf a\cdot\mathbf b$ is the overlap and $|\mathbf b|^2=\gamma^2+\tfrac14$. The policy is $\mathrm{softmax}(\Theta\psi(x))$ with $\Theta\in\mathbb R^{2\times2}$, $\Theta=0$ at the start. Only $w=\Theta_{0,:}-\Theta_{1,:}$ matters. With the logistic function $\sigma$, the majority's success is $p_A=\sigma(u)$ with $u=w\cdot\mathbf a$, and the minority's is $p_B=\sigma(s)$ with $s=-w\cdot\mathbf b$. Let $h(z)=W(\sigma(z))\sigma(z)\sigma(-z)$. Up to a constant rescaling of time, the expected update without KL is
+\paragraph{Setting.} There are $K=2$ answers and two prompt kinds. Majority prompts have features $\mathbf a=(1,0)$, correct answer 0 and share $m$. Minority prompts have features $\mathbf b=(\gamma,\tfrac12)$, correct answer 1 and share $1-m$; $\gamma=\mathbf a\cdot\mathbf b$ is the overlap and $|\mathbf b|^2=\gamma^2+\tfrac14$. The policy is $\mathrm{softmax}(\Theta\psi(x))$ with $\Theta\in\mathbb R^{2\times2}$, $\Theta=0$ at the start. Only $w=\Theta_{0,:}-\Theta_{1,:}$ matters. With the logistic function $\sigma$, the majority's success is $p_A=\sigma(u)$ with $u=w\cdot\mathbf a$, and the minority's is $p_B=\sigma(s)$ with $s=-w\cdot\mathbf b$. Let $h(z)=W(\sigma(z))\sigma(z)\sigma(-z)$. Up to a constant time scale, the expected update without KL is
 
 \[
 \dot u=m\,h(u)-(1-m)\,h(s)\,\gamma,\qquad \dot s=-m\,h(u)\,\gamma+(1-m)\,h(s)\,|\mathbf b|^2 .
@@ -247,11 +229,11 @@ Take a softmax-linear policy $\pi_\theta(y\mid x)\propto\exp(\theta\cdot\phi(x,y
 $\nabla\log\pi(y^\star_x\mid x)=\sum_y\pi(y\mid x)d(x,y)$, so $\nabla p_x=p_x\sum_y\pi(y\mid x)d(x,y)$. For $x\ne x'$, $\kappa(x,x')=p_xp_{x'}\sum_{y,y'}\pi(y\mid x)\pi(y'\mid x')\langle d(x,y),d(x',y')\rangle\ge0$, and $\kappa(x,x)=\|\nabla p_x\|^2\ge0$. Hence $\dot p_x=\sum_{x'}q_{x'}W(p_{x'})\kappa(x,x')\ge0$.
 \end{proof}
 
-The advantage gaps of GRPO at any $G$, REINFORCE and pass@$k$ are non-negative, so the proposition covers them. Tabular parameters satisfy the condition with equality. With class-label features $\phi(x,y)=e_y\otimes\psi(x)$ and $K=2$, prompts of different classes have $\langle d,d'\rangle=-2\langle\psi(x),\psi(x')\rangle$, so the condition requires non-positive feature inner products across classes; in the model it reads $\gamma\le0$. The statement covers the expected flow, not finite steps, sampling or Adam. The converse is shown only for the first step with $K=2$; necessity in general is unproved. Close relatives are \citeauthor{schaul2019ray}'s~\citeyearpar{schaul2019ray} exact $2\times2$ analysis, \citeauthor{barakat2026prompt}'s~\citeyearpar{barakat2026prompt} two-prompt example (App. C.2: a shared logistic parameter biased toward the majority action, one step, pass@$k$) and \citeauthor{fan2026sharpening}'s~\citeyearpar{fan2026sharpening} Assumption 3.1, that logit gradients be non-negatively aligned.
+The proposition covers GRPO at any $G$, REINFORCE and pass@$k$, whose advantage gaps are non-negative. In the model the condition reads $\gamma\le0$; \cref{app:G.3} treats tabular and class-label features and the close relatives in \citet{schaul2019ray}, \citet{barakat2026prompt} and \citet{fan2026sharpening}. The statement covers the expected flow, not finite steps, sampling or Adam. The converse is shown only for the first step with $K=2$; necessity in general is unproved.
 
 \conclusion{6}{A collapsed state can persist only when $\gamma>\alpha_A/\alpha_B$. This ratio is 1 for GRPO and REINFORCE, $k$ for pass@$k$, and infinite for supervised training.} On the collapsed branch both $p_A\to1$ and $p_B\to0$, and the weights decay exponentially: $h(u)\approx C_Ae^{-\alpha_Au}$ for the majority and $h(s)\approx C_Be^{\alpha_Bs}$ for the minority. The exponents are $\alpha_A=\alpha_B=1$ for GRPO and REINFORCE; $\alpha_A=k$, $\alpha_B=1$ for pass@$k$; and $\alpha_A=1$, $\alpha_B=0$ for supervised training. Substituting these tails into the flow gives a growing solution only when $\gamma>\alpha_A/\alpha_B$ (\cref{app:G}). Supervised training has $\alpha_B=0$, so no collapsed branch exists for any overlap. The threshold is necessary, not sufficient: the fall must also be deep enough, and how deep a fall from the uniform start gets is computed, not derived.
 
-The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers for $\gamma\in\{0.25,0.5,0.75,0.9,1.0\}$, after falling as low as $10^{-0.46}$ to $10^{-9.2}$, and stays below $\tfrac12$ up to flow time $10^{14}$ for $\gamma\in\{1.1,1.2,1.5,2,3\}$. Recovery can be slow: at $\gamma=1.0$ it takes a flow time of about $1.5\cdot10^{10}$, far beyond any training run. Finite steps and sampling are checked by simulation only.
+The exact flow agrees (\cref{fig:2}). At $m=0.9$ under GRPO with $G=8$, the minority recovers for $\gamma\in\{0.25,0.5,0.75,0.9,1.0\}$ after falling as low as $10^{-0.46}$ to $10^{-9.2}$, slowly at $\gamma=1.0$ (flow time about $1.5\cdot10^{10}$, far beyond any training run), and stays below $\tfrac12$ up to flow time $10^{14}$ for $\gamma\in\{1.1,1.2,1.5,2,3\}$. Finite steps and sampling are checked by simulation only.
 
 \begin{figure}[t]
 \centering
@@ -262,12 +244,12 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 
 \section{Prevention and revival}\label{sec:6}
 
-\paragraph{Setup.} Prevention runs apply a change from step 0. Revival runs train plain GRPO until the minority collapses and then switch: at step 300 on codes ($m=0.95$) and step 100 on the grader ($m=0.99$). The rest is frozen (\cref{tab:1}); outcomes use the rules of \cref{sec:2}.
+\paragraph{Setup.} Prevention runs apply a change from step 0. Revival runs train plain GRPO until the minority collapses and then switch: at step 300 on codes ($m=0.95$) and step 100 on the grader ($m=0.99$). The rest is frozen (\cref{app:A}); outcomes use the rules of \cref{sec:2}.
 
-\conclusion{7}{Several methods prevent the collapse when used from the start.} Forward KL to the start prevents absorption in all 480 toy runs. On the grader, guided groups, a supervised dose and forward KL to the start keep 3 of 3 runs at both skews (\cref{tab:4}), but all dip first: at $m=0.99$ all nine runs are at BA 0.50 at step 25. A pass@4 reward also keeps the minority while it is applied. Switching back to plain GRPO afterwards keeps it on codes (5 of 5) and collapses the grader in 2 of 3 runs. Dynamic sampling applies only 29--82 updates in 600 steps with about 8 times the rollouts, so it is not compute-matched. Rules that give all-wrong groups a gradient do not prevent the collapse on codes (0 of 18).
+\conclusion{7}{Several methods prevent the collapse when used from the start.} Forward KL to the start prevents absorption in all 480 toy runs. On the grader, guided groups, a supervised dose and forward KL to the start keep 3 of 3 runs at both skews (\cref{tab:4}), but all dip first: at $m=0.99$ all nine runs are at BA 0.50 at step 25. A pass@4 reward also keeps the minority while it is applied (\cref{tab:I.moved}). Switching back to plain GRPO afterwards keeps it on codes (5 of 5) and collapses the grader in 2 of 3 runs. Dynamic sampling (\cref{tab:I.1}) applies only 29--82 updates in 600 steps with about 8 times the rollouts, so it is not compute-matched. Rules that give all-wrong groups a gradient do not prevent the collapse on codes (0 of 18).
 
 \begin{table}[t]
-\caption{Prevention runs apply the method from step 0; revival runs switch to it after a collapse. ``Kept or revived'' counts runs that end above the collapse rule (prevention) or at or above 0.5 (revival). \cref{app:I} has the remaining re-created methods.}
+\caption{Prevention runs apply the method from step 0; revival runs switch to it after a collapse. ``Kept or revived'' counts runs that end above the collapse rule (prevention) or at or above 0.5 (revival). The remaining methods and re-created published methods are in \cref{app:I} (\cref{tab:I.1,tab:I.moved}).}
 \label{tab:4}
 \centering\small
 \setlength{\tabcolsep}{3pt}
@@ -280,30 +262,17 @@ forward KL to the start & toy (registered A2) & 480 of 480 & 160 of 160 absorbed
 guided groups & grader 0.95 / 0.99 & 3 of 3 / 3 of 3 & BA 0.927--0.975 / 0.807--0.885 & dips first \\
 supervised dose 0.1 & grader 0.95 / 0.99 & 3 of 3 / 3 of 3 & BA 0.897--0.975 / 0.778--0.912 & BA 0.50 at step 25 \\
 forward KL 0.1 to the start & grader 0.95 / 0.99 & 3 of 3 / 3 of 3 & BA 0.938--0.960 / 0.738--0.840 & dips first \\
-pass@4 reward & codes 0.95; grader 0.95 & 5 of 5; 3 of 3 & minority 0.864--0.949 at step 500; ``Yes'' 0.771--0.847 at step 300 & lost on the grader after a switch back to GRPO (2 of 3) \\
-dynamic sampling (DAPO) & grader 0.95 & 3 of 3 & BA 0.917--0.955 & 29--82 updates; 8$\times$ rollouts \\
-balance, then filter (eXTC) & grader 0.95 & 3 of 3 & BA 0.935--0.985 & needs class labels \\
-$1/\sqrt{\text{count}}$ class weights & grader 0.95 / 0.99 & 2 of 3 / 0 of 3 & ``Yes'' $3.7\cdot10^{-8}$ / 0.988 / 0.971 at 0.95 &  \\
 \midrule
 \multicolumn{5}{@{}l}{\textbf{Revival}} \\
 KL to pre-RL model, supervised dose, guided groups & codes 0.95; grader 0.99 & 23 of 24 & codes 15 of 15 (0.63--1.00); grader 8 of 9 (0.49--0.79) & graders below base 0.86 \\
 balanced batches, $G=64$, class weights, KL to collapsed model, pass@4 & codes 0.95; grader 0.99 & 1 of 27 & codes, balanced batches, from $1.8\cdot10^{-5}$ & 15 of 27 identical to control \\
-sign advantage $2r-1$ & codes; grader & 0 of 8 &  &  \\
-update scaled by $p$ & grader 0.99 & 0 of 3 & identical to no switch & re-creation of a reweighting, not Guide itself \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\conclusion{8}{After a collapse, only switches whose push on the correct answer does not shrink with that answer's probability revive the minority.} KL to the pre-RL model, a supervised dose or guided groups revive 23 of 24 runs. The one failure is a grader dose run at 0.489, just under the 0.5 rule. Revived graders stay below the base model's 0.86; after the guided switch ``Yes'' is 0.787, 0.670 and 0.712. Five other switches revive 1 of 27 runs; in 15 of the 27 the switch produced no update. Uniform exploration revives 2 of 8 runs without importance correction and 0 of 8 with it.
+\conclusion{8}{After a collapse, only switches whose push on the correct answer does not shrink with that answer's probability revive the minority.} KL to the pre-RL model, a supervised dose or guided groups revive 23 of 24 runs (\cref{app:I}, \cref{fig:3}). The one failure is a grader dose run at 0.489, just under the 0.5 rule. Revived graders stay below the base model's 0.86; after the guided switch ``Yes'' is 0.787, 0.670 and 0.712. Five other switches revive 1 of 27 runs; in 15 of the 27 the switch produced no update. Uniform exploration revives 2 of 8 runs without importance correction and 0 of 8 with it.
 
 The three switches that revive share one property. Supervised training has $W(p)=1/p$ (\cref{sec:2}), and $\|\nabla p_x\|$ is proportional to $p_x$ (proof of \cref{prop:1}), so its push does not shrink as $p_x\to0$. Forward KL to the pre-RL model adds a pull $\beta(p_{\mathrm{ref}}-p)$ on the prompt's margin, which tends to $\beta p_{\mathrm{ref}}>0$ as $p\to0$. Guided groups insert a correct response with advantage $\sqrt{G-1}$, whether or not the policy samples it; this is the update of GCPO \citep[eq.~7]{wu2026gcpo}. The other switches rescale a gradient that still needs a sampled correct answer, so they keep the factor $p$. This matches \cref{sec:5}, where no collapsed branch exists when $\alpha_B=0$. The principle is in \citeauthor{schaul2019ray} (sec. 3.1), \citet{mei2020global}, Guide's Theorem 1 and POPE; we claim the systematic test, not the principle.
-
-\begin{figure}[t]
-\centering
-\includegraphics{figures/fig3.pdf}
-\caption{Revival after a collapse: (a) codes, $m=0.95$, switch at step 300; (b) grader, $m=0.99$, switch at step 100. One line per run. Switches that push the correct answer regardless of its probability revive 23 of 24 runs; the other switches revive 1 of 27, and 15 of those 27 coincide with their control line. Revived graders stay below the base model's 0.86.}
-\label{fig:3}
-\end{figure}
 
 \section{Scope and limitations}\label{sec:7}
 
