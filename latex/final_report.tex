@@ -674,12 +674,104 @@ together and could make the net interaction positive
 % =====================================================================
 \section{Preventing collapse}
 \label{sec:prevention}
-% ~1.5 pages
-\todo{levers with the math for why; limits}
-% - Forward KL (A2) vs reverse KL; pass@k (A3, T32, T33); warm start
-%   (A5). Fig: kl_direction.png.
-% - Reference resets need long intervals; T31: no single lever meets
-%   the bar. Fig: t31_levers.png. Source: analysis/v3r/SUMMARY.md.
+% Sources: analysis/v3o/SUMMARY.md (A2, A3, A5), analysis/v3r/SUMMARY.md
+% (T31, T32, T33), analysis/v3g, v3k, v3p; analysis/theory/
+% minimal_example.md S5 (lever mechanisms, constructed failures).
+% Figure: levers.pdf.
+
+\Cref{sec:collapse} says what a fix has to do. At the start, it must
+keep the push ratio below one or the fall shallow; later, in the
+language of \cref{sec:two-prompt}, it must either stop the minority's
+own pull from fading as its success goes to zero, or make the
+majority's push fade faster once the majority is learned. We test the
+standard levers against this, first on fresh tasks and then all on one
+yardstick.
+
+\subsection{What each lever does}
+\label{sec:levers}
+
+\paragraph{KL to the start policy: the direction matters.}
+A forward KL penalty $\beta\, \KL(\piref \,\|\, \pi_\theta)$ pulls each
+prompt's margin by $\beta(\pref - p)$, which tends to $\beta\,\pref$ as
+$p \to 0$: a floor that does not fade (\cref{app:levers}). In a
+registered test on 20 fresh tasks, forward KL with $\beta$ from 0.03 to
+0.3 left no minority prompt absorbed in 480 of 480 runs. The usual
+reverse penalty $\beta\, \KL(\pi_\theta \,\|\, \piref)$ pulls by about
+$p\,(W + \beta \log(1/p))$, which fades with $p$. At $\beta \le 0.1$ it
+does not help (every minority prompt absorbed), and at $\beta = 1$ and
+3 it holds the minority only by capping the majority at 0.78 and 0.46.
+Either direction needs a reference that still solves the minority: an
+anchor taken after the fall never restored it (180 of 180 runs).
+
+\paragraph{pass@$k$ rewards.}
+Training on pass@$k$ instead of pass@1 \citep{thrampoulidis2026passk}
+weights a prompt by $(1-p)^{k-1}$, so the majority's push dies as the
+majority is learned. In the tail this raises $\alpha$ to $k$, so a
+collapse can persist only when $\gamma > k$. In a registered test at
+matched progress, pass@4 kept the minority at 0.28--0.44 where GRPO
+left it at $5\cdot10^{-5}$--$5\cdot10^{-3}$. Over long times, the exact
+flow to $10^{14}$ on 100 tasks recovered the minority in 100 of 100
+under pass@2 and pass@4, against 54 under GRPO. The cost is speed and
+pass@1: the majority is learned more slowly, and at the point where
+GRPO reaches majority success 0.99, pass@1 under pass@$k$ is lower in
+every pair, as \citet{barakat2026prompt} predict.
+
+\paragraph{A balanced warm start.}
+Starting every prompt at $p_0 = 0.5$ (for example after supervised
+training) protects at $m = 0.7$ in a registered test (20 of 20 tasks,
+absorbed share 0.0003--0.022), but not at $m = 0.9$, where 0.99 (linear)
+and 0.69 (MLP) of the minority is still absorbed.
+
+\paragraph{Reference resets.}
+Replacing the KL reference by the current policy every $N$ steps
+\citep{huang2026coverage} has no interference when each inner problem
+is solved exactly: the step of each prompt then depends only on its
+own state. With $N$ gradient steps per reset the inner problem is only
+partly solved, the first steps follow the plain gradient, and the
+minority falls. In the standard cell below, reverse-KL resets with
+$\beta \ge 1$ and $N \ge 1{,}000$ kept the minority at 0.79--0.83 with
+the majority at 0.99, while $N \le 100$ behaved like plain GRPO.
+
+\paragraph{Not a lever.}
+The group size $G$ cannot change the first step, since $W(1/K)$ is a
+common factor in $R$, and it did not protect at any value.
+
+\subsection{All levers on one yardstick}
+\label{sec:yardstick}
+
+The results above use different settings and measures. To compare the
+levers, we fix one standard cell (linear policy, $\rho = 0.9$,
+$m = 0.9$, exact update, SGD, $10^5$ steps) and change one setting at
+a time over 49 arms: fixed reverse and forward KL, resets in both
+directions, pass@$k$, and the mean rule. A task counts as
+\emph{protected and learned} if both classes end with mean success at
+least 0.9 and no minority prompt is absorbed at $10^{-2}$.
+No arm meets this in more than 3 of 20 tasks (\cref{fig:levers}). Our
+registered expectation, that resets with $\beta \ge 1$ and
+$N \ge 1{,}000$ would protect, failed: they keep the majority at 0.99
+but the minority at about 0.8. Most levers trade one class for the
+other. Every protecting arm was still rising at the end, so a longer
+run might do better, and the picture depends on the cell: with an MLP
+policy, forward KL ($\beta = 0.1$) was protected and learned in 20 of
+20 tasks.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{levers}
+  \caption{All levers in one standard cell (linear, $\rho = 0.9$,
+  $m = 0.9$, exact update, $10^5$ steps), one setting changed per arm:
+  final minority against final majority success (medians over 20
+  tasks). No arm reaches the goal region in more than 3 of 20 tasks.}
+  \label{fig:levers}
+\end{figure}
+
+Each lever also has a constructed failure in the two-prompt model.
+pass@$k$ fails when $\gamma > k$; KL fails when it is weak (reverse) or
+its reference is taken after the collapse; resets fail when $N$ is too
+small. We therefore do not recommend any of them as a fix. What the
+experiments support is the principle behind them: a lever helps when
+it keeps a pull on the minority that does not vanish at low success,
+or weakens the majority's push once the majority is learned.
 
 
 % =====================================================================
@@ -880,6 +972,22 @@ flow: the late decay rate matches $-\gamma/\alpha$ to three digits,
 and 20 of 20 flows started on either side of the line go the predicted
 way. The algebra is verified symbolically in the repository
 (\texttt{tests/test\_theory\_symbolic.py}).
+
+\subsection{How the levers act on a falling prompt}
+\label{app:levers}
+Take one prompt with $K = 2$ and margin $z$, success $p = \sigma(z)$,
+and a reference with success $\pref$. Under forward KL,
+$\nabla_z \KL(\piref \,\|\, \pi) = p - \pref$, so the penalty adds
+$\beta(\pref - p)$ to $\dot z$; as $p \to 0$ this tends to
+$\beta\pref > 0$, a constant pull. Under reverse KL the added term is
+$-\beta\, p(1-p)(z - z_{\mathrm{ref}})$, so near the bottom the
+prompt's total pull is about $p\,(W + \beta\log(1/p))$, which vanishes
+as $p \to 0$. If the reference itself has $\pref \approx 0$, the
+forward floor is also about zero; this is why an anchor taken after
+the collapse cannot restore the minority. Unbiased pass@$k$ has
+$W(p) = (1-p)^{k-1}$ up to a constant, so the majority's weight decays
+like $e^{-(k-1)u}$ on top of $h$, giving $\alpha = k$ and the
+threshold $\gamma > k$ of \cref{app:tail}.
 
 \section{Experimental setup and full tables}
 \label{app:setup}

@@ -152,7 +152,41 @@ def collapse():
     save(fig, "collapse")
 
 
-FIGURES = [sharing, odds_two_prompt, collapse]
+def _first_number(cell):
+    return float(str(cell).split(" ")[0])
+
+
+def levers():
+    """Sec. 5: every lever in one standard cell (T31), final minority against final majority."""
+    df = pd.read_csv(ANALYSIS / "v3r" / "t31_arms_end.csv")
+    df = df[df.arm != "start policy"].copy()
+    df["mino"] = df.minority.map(_first_number)
+    df["maj"] = df.majority.map(_first_number)
+    families = [("plain", "plain GRPO", "#333333", "X"), ("fixed-reverse", "reverse KL", "#C44E52", "o"),
+                ("fixed-forward", "forward KL", "#4C72B0", "o"),
+                ("reset-reverse", "resets, reverse KL", "#DD8452", "s"),
+                ("reset-forward", "resets, forward KL", "#8172B3", "s"), ("passk", "pass@$k$", "#55A868", "^")]
+    fig, ax = plt.subplots(figsize=(4.2, 2.6))
+    ax.add_patch(plt.Rectangle((0.9, 0.9), 0.15, 0.15, color="#55A868", alpha=0.18, lw=0))
+    ax.text(0.91, 0.915, "goal", fontsize=7)
+    for prefix, name, color, marker in families:
+        d = df[df.arm.str.startswith(prefix) & ~df.arm.str.contains("mean")]
+        ax.scatter(d.mino, d.maj, color=color, marker=marker, s=14, label=name, alpha=0.85, lw=0)
+    for arm, text, off in [("fixed-reverse β=1", "reverse KL $\\beta=1$", (4, -3)),
+                           ("passk k=8", "pass@8", (4, -3)), ("passk k=2", "pass@2", (-26, -8)),
+                           ("reset-reverse β=1 N=5000", "resets, $N \\geq 1000$", (-40, 6))]:
+        r = df[df.arm == arm].iloc[0]
+        ax.annotate(text, (r.mino, r.maj), textcoords="offset points", xytext=off, fontsize=6.5)
+    n_dead = int((df.mino < 1e-3).sum())
+    ax.annotate(f"{n_dead} of {len(df)} arms: minority $<10^{{-3}}$", (0.0, 1.0), xytext=(0.05, 0.6),
+                fontsize=6.5, arrowprops=dict(arrowstyle="->", lw=0.6))
+    ax.set(xlim=(-0.03, 1.05), ylim=(0.4, 1.04), xlabel="final minority success",
+           ylabel="final majority success")
+    ax.legend(loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=7, handletextpad=0.2, borderaxespad=0)
+    save(fig, "levers")
+
+
+FIGURES = [sharing, odds_two_prompt, collapse, levers]
 
 if __name__ == "__main__":
     words = sys.argv[1:]
