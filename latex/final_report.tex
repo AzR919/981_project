@@ -1,0 +1,257 @@
+% =====================================================================
+%  CMPT 981 Project - Final report (NeurIPS 2022 format)
+%
+%  Build (from this folder):
+%    latexmk -jobname=final_proposal final_report.tex
+%  latexmkrc puts the PDF in ../docs/, so this gives
+%  ../docs/final_proposal.pdf. Build files stay here.
+%  References: ref.bib (shared with proposal and milestone). The
+%  bibliography is switched off until the first \citep appears.
+%
+%  SKELETON ONLY. Each section has:
+%    - a red \todo naming what goes there (shows in the PDF)
+%    - comments: the claim, the figure/table, and the source files
+%  Framing: does the per-prompt GRPO guarantee survive shared
+%  parameters? The toy is the paper; LLMs get one paragraph (Sec. 6);
+%  history (H1-H4, refuted H3, GSM8K null) goes to the appendix.
+%  Number sources: docs/main_results.md, analysis/FINAL_RESULTS.md.
+% =====================================================================
+
+\documentclass{article}
+
+\usepackage[final]{neurips_2022}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+
+% --- Added for this project -------------------------------------------
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage[capitalize,noabbrev]{cleveref} % must load after hyperref
+
+\graphicspath{{../figures/out/}}
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Handy macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\1}{\mathbf{1}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\pref}{p_{\mathrm{ref}}}
+\newcommand{\piref}{\pi_{\mathrm{ref}}}
+\DeclareMathOperator{\logit}{logit}
+\DeclareMathOperator{\Bin}{Bin}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+
+% Inline TODO notes; swap the two lines to hide them before submitting.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% \newcommand{\todo}[1]{}
+
+
+% Working title (to decide): does the per-prompt GRPO guarantee
+% survive shared parameters? / minority collapse under sharing.
+\title{GRPO unraveled: \todo{title}\\
+  CMPT 981 Final Report}
+
+
+\author{%
+  Ankush Singh\\
+  Simon Fraser University\\
+  \texttt{asa715@sfu.ca} \\
+  \And
+  Simon Doan\\
+  Simon Fraser University\\
+  \texttt{vtd@sfu.ca} \\
+  \And
+  Azaan Rehman\\
+  Simon Fraser University\\
+  \texttt{ara199@sfu.ca} \\
+}
+
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{abstract}
+\todo{abstract}
+% Question -> one-line answer -> the condition for collapse ->
+% what prevents it -> one sentence on the LLM check.
+\end{abstract}
+
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+% ~1 page
+\todo{question, answer, contributions}
+% - Motivation only: RLVR should not lose correct answers it could give
+%   (coverage / pass@k). Not a prevention paper.
+% - Question: prior guarantees (a prompt's own update never hurts it)
+%   are proved where prompts do not interact. Do they survive sharing?
+% - Answer: no. Sharing moves most of each prompt; a majority class can
+%   push a correct minority class to p ~ 0 (minority collapse).
+% - Contributions (list): decomposition + measurement; definition of
+%   majority by push and the threshold m*; two-prompt model with three
+%   regimes; instructor's condition (credited) proved and tested;
+%   levers and their limits; LLM sanity check.
+
+
+% =====================================================================
+\section{Setup and prior results as special cases}
+\label{sec:setup}
+% ~1 page
+\todo{setup; identity; grid of settings}
+% - RLVR/GRPO setup: prompts x, K answer classes, group size G,
+%   binary verifier, p_x = prob. of correct answer.
+% - Identity: E[g_hat] = W_G(p) grad p, W_G >= 0.
+%   Tabular => per-prompt guarantee is exact.
+% - Table: prior papers as corners of the grid
+%   (tabular/linear/NN x one/many prompts x finite/infinite G x KL).
+%   Mroueh (tabular, G=inf); Suk & Duan (one prompt);
+%   Thrampoulidis et al. (G=inf). Source: docs/milestone_feedback.md.
+% - Table goes here: \label{tab:grid}
+
+\subsection{The per-prompt guarantee}
+\label{sec:guarantee}
+\todo{identity and tabular guarantee}
+
+\subsection{Prior work as special cases}
+\label{sec:related}
+\todo{grid table}
+
+
+% =====================================================================
+\section{Sharing breaks the per-prompt guarantee}
+\label{sec:sharing}
+% ~1 page
+\todo{decomposition, measurement, ascent identity}
+% - dp_y/dt = sum_x pi_x W(p_x) kappa(y,x), kappa = <grad p_x, grad p_x'>.
+% - Measured: 93-97% of a prompt's movement comes from other prompts.
+%   Fig: h2_sharing.png (figures/out). Source: docs/main_results.md S2.
+% - Ascent identity: sum_x pi_x W dp_x = |theta_dot|^2 >= 0, so the
+%   total still goes up; individual prompts need not.
+% - At the uniform start the label factor is (delta - 1/K) k(y,x):
+%   same-answer prompts help, different-answer prompts hurt.
+
+
+% =====================================================================
+\section{Minority collapse}
+\label{sec:collapse}
+% ~2.5 pages
+
+\subsection{Majority by push, not by head count}
+\label{sec:push}
+\todo{definition of majority; odds law; threshold}
+% - Push ratio R = |P_A| / P_B; odds law R = c m/(1-m);
+%   c = (K-1)k_BA / [(K-1)k_same - (K-2)k_diff]; m* = 1/(1+c).
+% - Fig: push.png. Source: docs/story.md S5.
+
+\subsection{The simplest case: two prompts}
+\label{sec:two-prompt}
+\todo{two-prompt model; three regimes}
+% - a = (1,0), b = (gamma, 1/2). gamma <= 0 never falls;
+%   0 < gamma <= 1 falls and recovers; gamma > alpha/beta stays down.
+% - Only one side can fall at the start (Cauchy-Schwarz).
+% - Fig: two_prompt_phase.png. Proofs -> Appendix A.
+
+\subsection{When collapse cannot happen}
+\label{sec:condition}
+\todo{non-negative interaction condition (credit instructor); T30}
+% - Three-line proof; T30 confirms 60/60. Fig: t30_condition.png.
+
+\subsection{Collapse in the full toy, and why it is harmful}
+\label{sec:harm}
+\todo{dose-response; harm measures}
+% - Fig: dose_response.png (A1). Fig: harm.png (pass@k crossover vs
+%   start policy; coverage E[1/p]; worst class).
+% - Source: analysis/v3o/a1_cells.csv, harm_cells.csv, HARM.md.
+
+\subsection{Robustness to the number of classes and vocabulary}
+\label{sec:vocab}
+\todo{K and vocabulary (T15, T22, T26)}
+% - More classes make collapse easier (T15); junk tokens delay but
+%   complete from m = 0.6 (T22); 4-token answers keep it (T26).
+% - Untested: answer positions shared across classes -> Sec. 6.
+
+
+% =====================================================================
+\section{Preventing collapse}
+\label{sec:prevention}
+% ~1.5 pages
+\todo{levers with the math for why; limits}
+% - Forward KL (A2) vs reverse KL; pass@k (A3, T32, T33); warm start
+%   (A5). Fig: kl_direction.png.
+% - Reference resets need long intervals; T31: no single lever meets
+%   the bar. Fig: t31_levers.png. Source: analysis/v3r/SUMMARY.md.
+
+
+% =====================================================================
+\section{Beyond the toy, and limitations}
+\label{sec:beyond}
+% ~0.5-1 page
+\todo{one-paragraph LLM check; limitations}
+% - N1: Qwen 0.5B on confusable invented-word codes collapses 54/54;
+%   SFT keeps the minority; fitted c = 1.00-1.06. N2: levers carry over.
+%   Source: analysis/llm/N1_SUMMARY.md, N2_SUMMARY.md. Rest -> App. D.
+% - What we do not claim (docs/main_results.md S9). Mechanism is known
+%   in other forms (Schaul et al. 2019; Razin et al. 2024).
+
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+\todo{conclusion}
+
+
+% ---------------------------------------------------------------------
+% Bibliography: uncomment once the first \citep is in.
+% \bibliographystyle{plainnat}
+% \bibliography{ref}
+
+
+% =====================================================================
+\appendix
+
+\section{Proofs}
+\label{app:proofs}
+\todo{identity; decomposition; ascent identity; odds law; two-prompt
+regimes; non-negative interaction condition}
+
+\section{Experimental setup and full tables}
+\label{app:setup}
+\todo{toy environment, hyperparameters, all cells}
+
+\section{Earlier measurements of the per-prompt theory}
+\label{app:history}
+\todo{H1, H2, H4 validations; H3 and why it failed}
+% Figs: h1_identity.png, h4_fixed_points.png, h3_thresholds.png,
+% ladder.png, advantage_gap.png.
+
+\section{LLM experiments}
+\label{app:llm}
+\todo{N1-N6, 1.5B, optimizers, revival, GSM8K null result}
+
+\end{document}
