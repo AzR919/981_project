@@ -154,7 +154,11 @@ $G \to \infty$.
 In a real model they do. All prompts share one set of parameters, so
 the update on one prompt also moves every other prompt. This report
 asks a single question: \emph{does the per-prompt guarantee survive
-shared parameters?} We answer it in a synthetic task where the success
+shared parameters?} Our hypothesis is that it does not: with sharing,
+the updates of other prompts can lower a prompt's success, and an
+imbalance between answer classes makes this systematic, so that a
+majority answer drives a correct minority towards zero success. We
+test it in a synthetic task where the success
 probability $p$ and its gradient are computed exactly, so every
 prediction can be checked without estimation noise, and where we can
 add or remove sharing one step at a time.
@@ -212,7 +216,7 @@ prevents it.
 
 
 % =====================================================================
-\section{Setup and related work}
+\section{Problem setup}
 \label{sec:setup}
 % ~1 page. Sources: analysis/base/FINDINGS.md (tabular check),
 % docs/milestone_feedback.md (grid), report/latex/report.tex Table 2
@@ -316,15 +320,54 @@ disjoint coordinates, so the second sum in \eqref{eq:decomp} vanishes
 (\cref{app:decomp} derives \eqref{eq:decomp} and the proposition).
 In 2,268 tabular runs, no prompt's success ever decreased.
 
-\subsection{Prior work as special cases}
+% =====================================================================
+\section{Related work}
 \label{sec:related}
 
+\paragraph{Per-prompt analyses of GRPO.}
 \Cref{tab:grid} lists the analyses we build on in the setting each
-one states. Each sits in a corner where the second sum in
-\eqref{eq:decomp} is absent: the policy is tabular, there is one
-prompt, or prompts are analysed one at a time. The two papers closest
-to ours, \citet{schaul2019ray} and \citet{barakat2026prompt}, do
-include interaction, and we discuss them in \cref{sec:sharing}.
+one states. \citet{davis2025objective} derive the identity
+\eqref{eq:identity} and the surrogate objective GRPO ascends;
+\citet{mroueh2025rlvr} proves success amplification;
+\citet{suk2025gradientgap} give step-size thresholds for one prompt;
+and \citet{thrampoulidis2026passk} show that advantage shaping,
+including pass@$k$, maximises a surrogate reward. Each sits in a
+corner of the grid where the second sum in \eqref{eq:decomp} is
+absent: the policy is tabular, there is one prompt, or prompts are
+analysed one at a time. Work on the advantage rule itself, such as the
+mean rule \citep{liu2025drgrpo}, RLOO \citep{ahmadian2024rloo} and the
+role of the group standard deviation \citep{bay2026grpostd}, also
+changes only $W$, so in our account it changes how hard each prompt
+pushes but not the sign of the interaction. We work in the
+realistic corner: shared parameters, many prompts, finite $G$, and KL
+only as a fix.
+
+\paragraph{Interference between prompts.}
+\citet{schaul2019ray} show in a contextual bandit with shared
+parameters that interference between contexts creates plateaus and
+winner-take-all dynamics. \citet{barakat2026prompt} define the
+interference kernel $\kappa$ for LLM post-training and use it to show
+that one pass@$k$ step can lower pass@1. \citet{li2026wrong} show that
+sharing across prompts can both suppress and amplify reward hacking.
+The decomposition \eqref{eq:decomp} is therefore not new. What we add
+is its measured size along a ladder of sharing, the label--feature
+factorisation \eqref{eq:kernel} under GRPO, and whole training
+trajectories under a controlled class imbalance, with an exact law for
+when the minority starts to fall and a condition under which it cannot.
+
+\paragraph{Losing correct answers.}
+\citet{yue2025doesrl} find that RLVR-trained models lose to their base
+model at large $k$, and \citet{plyusov2026fgrpo} that GRPO can forget
+rare correct solutions. \citet{huang2026coverage} analyse such
+coverage collapse in theory and propose reference resets. The softmax
+policy gradient vanishes at low probability \citep{mei2020global,
+razin2024vanishing}, which is why a prompt that falls far is slow to
+come back. These works describe the loss or one of its ingredients;
+we identify one cause, the push of a majority answer class through
+shared parameters, and test the proposed fixes (KL, pass@$k$ and
+resets) against it on one yardstick. Reweighting prompts by their
+success \citep{heckel2026asymmetric} is a further candidate we did not
+test.
 
 \begin{table}[t]
   \caption{Prior analyses in the setting each one states, and ours.}
@@ -428,17 +471,6 @@ $F' = W$ \citep{davis2025objective}: this weighted total never
 falls. The guarantee fails one prompt at a time. Any prompt whose
 success falls is paid for by gains elsewhere, and
 \eqref{eq:ascent} says nothing about which prompts pay.
-
-\paragraph{Relation to prior work.}
-The kernel $\kappa$ is the interference kernel of
-\citet{barakat2026prompt}, who use it to show that one pass@$k$ step
-can lower pass@1 when prompts interfere. \citet{schaul2019ray} show in
-a contextual bandit with shared parameters that interference between
-contexts creates plateaus and winner-take-all dynamics. The
-decomposition is therefore not new. What we add is its measured size
-along a ladder of sharing, the label--feature factorisation
-\eqref{eq:kernel} under GRPO, and, in the next section, whole training
-trajectories under a controlled class imbalance.
 
 
 % =====================================================================
@@ -792,6 +824,25 @@ experiments support is the principle behind them: a lever helps when
 it keeps a pull on the minority that does not vanish at low success,
 or weakens the majority's push once the majority is learned.
 
+\paragraph{Main takeaways from the experiments.}
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item With shared parameters, a prompt's change is mostly set by
+    other prompts (93--97\%), so per-prompt guarantees do not describe
+    training (\cref{sec:sharing}).
+  \item The sign of the interaction follows the answer: same class
+    helps, different class hurts. A majority class therefore absorbs a
+    correct minority, and the risk grows with the majority's share
+    (\cref{sec:harm}); supervised training on the same labels does not
+    lose it.
+  \item Where the minority starts to fall is predicted exactly by the
+    odds law; whether it can fall at all is decided by the signs of the
+    pairwise interactions (\cref{prop:odds,prop:condition}).
+  \item Levers protect the minority only if they keep a pull on it at
+    low success or weaken the learned majority's push; each costs speed
+    or majority success, and none works in every setting
+    (\cref{sec:prevention}).
+\end{itemize}
+
 
 % =====================================================================
 \section{Beyond the toy, and limitations}
@@ -860,7 +911,7 @@ steps, which should make the net interaction positive
 
 
 % =====================================================================
-\section{Conclusion}
+\section{Conclusion and future work}
 \label{sec:conclusion}
 
 We asked whether the per-prompt guarantee of GRPO, that a prompt's own
@@ -883,18 +934,43 @@ and none passes our single yardstick in the standard setting. The same
 collapse appears in a 0.5B language model on short answers that one
 label can win, and not on GSM8K.
 
-Three questions remain open. The share at which absorption actually
-sets in, as opposed to the first fall, has no formula. Our explanation
-of why GSM8K is protected, that answers sharing most of their tokens
-interact positively, is untested. And for free-form tasks there are no
-answer classes to group by; grouping prompts by the sign of the kernel
-$\kappa$ itself is a natural next step toward detecting a minority at
-risk before it is lost.
+\paragraph{Short-term work.} Three gaps could be closed within a
+month. First, our explanation of why GSM8K is protected, that the two
+procedure classes share most of their tokens and so interact
+positively, can be tested directly by measuring $\kappa$ between them
+in the trained models. Second, every protecting lever in the standard
+cell was still rising when its run ended, so longer runs would show
+whether any of them eventually passes the yardstick. Third, the main LLM
+result, on the code task, rests on one 0.5B model and three seeds;
+repeating it with more seeds and at 1.5B, as we did for the grader
+task, would make it a confirmatory result.
+
+\paragraph{Long-term work.} The share at which absorption actually sets
+in, as opposed to the first fall, has no formula; deriving it needs a
+theory of the whole trajectory at full size, not only its first step
+or two prompts. Free-form tasks have no answer classes to group by;
+grouping prompts by the sign of $\kappa$ itself is a natural route to
+detecting a minority at risk before it is lost, and to a fix that acts
+only on harmful interactions instead of on every prompt. Finally, we
+say nothing about RL with generated reasoning, where answers share
+long chains of steps; whether minority collapse occurs there, in data
+whose imbalance is natural rather than imposed, is the question that
+matters most for practice.
 
 
 % ---------------------------------------------------------------------
 \bibliographystyle{plainnat}
 \bibliography{ref}
+
+
+% ---------------------------------------------------------------------
+\section*{Author contributions}
+% Who did what, for the whole project and for each deliverable
+% (proposal, milestone, presentation, report).
+\todo{Author contributions: what each of Ankush Singh, Simon Doan and
+Azaan Rehman contributed to the project as a whole (theory,
+experiments, analysis) and to each deliverable (proposal, milestone,
+presentation, final report). About one paragraph.}
 
 
 % =====================================================================
