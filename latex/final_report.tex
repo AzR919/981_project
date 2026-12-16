@@ -201,17 +201,36 @@ prevents it.
 % docs/milestone_feedback.md (grid), report/latex/report.tex Table 2
 % (printed settings of each paper).
 
-\paragraph{Prompts and answers.}
-A training set has $N$ prompts. Each prompt $x$ has one correct answer
-class $c(x) \in \{1,\dots,K\}$, and a verifier returns $r(x,y) = 1$ if
-the answer $y$ is in class $c(x)$ and $0$ otherwise. We group prompts
-by their correct answer. The share of prompts whose answer is class 1
-is the majority share $m$; $m = 1/K$ is balanced.
+\paragraph{Prompts, responses and classes.}
+A training set has $N$ prompts. For a prompt $x$ the model produces a
+response $y \in \mathcal Y$, a sequence of tokens, and a verifier marks
+it correct or not, $v(x,y) \in \{0,1\}$. The \emph{correct set} of $x$
+is
+\[
+  A(x) = \{\, y \in \mathcal Y : v(x,y) = 1 \,\}.
+\]
+We assume each prompt has one correct answer, which may be written in
+several ways, and that different answers do not overlap: the correct
+sets take only $K$ values $A_1,\dots,A_K$, which are pairwise disjoint.
+The \emph{class} of a prompt is the index of its correct set,
+$c(x) = k$ if $A(x) = A_k$. So a class has two sides: the set of
+prompts $X_k = \{x : c(x) = k\}$, and the set of responses $A_k$ that
+are correct for all of them. Classes are classes of prompts, grouped by
+their correct answer $A_k$, the answer they share. The
+\emph{majority class} is the prompt class $X_1$ with the largest share
+$m = |X_1|/N$, and its answer $A_1$ is the majority answer; $m = 1/K$
+is balanced. A prompt's success is the probability of landing in its
+correct set, $p_x = \pi_\theta(A(x) \mid x)$.
+
+Our main synthetic task is the simplest instance: a contextual bandit
+in which a response is a single token from $K$ answers, so each $A_k$
+is one token. \Cref{sec:vocab} keeps the same definitions but adds
+tokens that are in no correct set and answers several tokens long, and
+\cref{app:setup} describes a second environment in which a small
+transformer generates sequences.
 
 \paragraph{Policy.}
-A policy $\pi_\theta(y \mid x)$ with parameters $\theta$ gives the
-success probability $p_x(\theta) = \sum_y \pi_\theta(y\mid x)\,r(x,y)$.
-In our synthetic task a prompt is a feature vector $\psi(x) \in \R^d$
+In the synthetic task a prompt is a feature vector $\psi(x) \in \R^d$
 and the policy is a softmax over the $K$ answers,
 $\pi_\Theta(y \mid x) \propto \exp\big((\Theta\psi(x))_y\big)$ with
 $\Theta \in \R^{K\times d}$, or the same with a small MLP in place of
@@ -222,8 +241,8 @@ $p_x$ and $\nabla_\theta p_x$ are computed exactly.
 \Cref{app:setup} gives every setting.
 
 \paragraph{GRPO and the advantage gap.}
-For each prompt, GRPO samples $G$ answers with rewards
-$r_1,\dots,r_G$, sets $\hat A_i = (r_i - \bar r)/\sigma_r$ from the
+For each prompt, GRPO samples $G$ responses with rewards
+$r_i = v(x,y_i)$, sets $\hat A_i = (r_i - \bar r)/\sigma_r$ from the
 group's mean and standard deviation, and moves along
 $\hat g_x = \frac1G \sum_i \hat A_i \nabla_\theta \log
 \pi_\theta(y_i \mid x)$; a group with equal rewards gives no update.
@@ -237,8 +256,8 @@ Plain GRPO has no KL term; we add one only as a fix
 \end{equation}
 where $W_G$ is the \emph{advantage gap} \citep{davis2025objective}. For
 GRPO, $W_G = 1$ at $G = 2$ and $W_G \to 1/\sqrt{p(1-p)}$ as
-$G\to\infty$. Other rules differ only in $W$: the mean rule and RLOO
-have their own $W_G$, and supervised training on the correct answer has
+$G\to\infty$. Other rules differ only in $W$: the mean rule \citep{liu2025drgrpo} and RLOO
+\citep{ahmadian2024rloo} have their own $W_G$, and supervised training on the correct answer has
 $W = 1/p$. Everything below holds for any rule with $W \ge 0$.
 
 \subsection{The per-prompt guarantee}
@@ -246,7 +265,10 @@ $W = 1/p$. Everything below holds for any rule with $W \ge 0$.
 
 Training follows the sum of the expected updates over prompts,
 $\dot\theta = \sum_{x'} q_{x'} W(p_{x'}) \nabla_\theta p_{x'}$, where
-$q_{x'}$ is the share of prompt $x'$. The success of prompt $x$ then
+$q_{x'}$ is the probability that $x'$ is drawn into a batch ($1/N$ when
+every prompt is used equally). We keep $q$ because summed over a class
+it gives that class's share, which is how the majority share $m$
+enters the dynamics (\cref{sec:push}). The success of prompt $x$ then
 changes as
 \begin{equation}
   \dot p_x
@@ -257,7 +279,11 @@ changes as
   \label{eq:decomp}
 \end{equation}
 The own-update term is never negative. This is the per-prompt
-guarantee: a prompt's own update can only raise its success.
+guarantee: a prompt's own update can only raise its success. It
+underlies per-prompt results such as the success amplification of
+\citet{mroueh2025rlvr}, where each prompt's success at the fixed point
+of GRPO with a KL penalty exceeds its success under the reference
+policy.
 
 \begin{proposition}[Tabular policies]
 \label{prop:tabular}
