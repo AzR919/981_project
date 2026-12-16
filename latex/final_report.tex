@@ -6,7 +6,7 @@
 %  latexmkrc puts the PDF in ../docs/, so this gives
 %  ../docs/final_proposal.pdf. Build files stay here.
 %  References: ref.bib (shared with proposal and milestone). The
-%  bibliography is switched off until the first \citep appears.
+%  bibliography uses plainnat.
 %
 %  SKELETON ONLY. Each section has:
 %    - a red \todo naming what goes there (shows in the PDF)
@@ -105,18 +105,89 @@
 % =====================================================================
 \section{Introduction}
 \label{sec:intro}
-% ~1 page
-\todo{question, answer, contributions}
-% - Motivation only: RLVR should not lose correct answers it could give
-%   (coverage / pass@k). Not a prevention paper.
-% - Question: prior guarantees (a prompt's own update never hurts it)
-%   are proved where prompts do not interact. Do they survive sharing?
-% - Answer: no. Sharing moves most of each prompt; a majority class can
-%   push a correct minority class to p ~ 0 (minority collapse).
-% - Contributions (list): decomposition + measurement; definition of
-%   majority by push and the threshold m*; two-prompt model with three
-%   regimes; instructor's condition (credited) proved and tested;
-%   levers and their limits; LLM sanity check.
+% ~1 page. Numbers: docs/main_results.md (S2-S5, S7.2).
+
+Reinforcement learning with verifiable rewards (RLVR) fine-tunes a
+language model on prompts whose answers a program can check. GRPO
+\citep{shao2024deepseekmath} is the most common algorithm for training
+with it: it samples a group of $G$ answers per prompt, scores each one,
+and normalises the scores within the group. The group mean serves as a
+baseline, so no learned value model is needed, and dividing by the
+group's standard deviation puts every prompt's update on a similar
+scale. RLVR has been found to narrow the set of answers a model can
+give, sharpening what it already does well but losing answers it could
+find before training \citep{yue2025doesrl}. At the very least, then, a
+training method should not lose a correct answer on a prompt it trains
+on.
+
+For a single prompt, the theory says GRPO does not. The expected GRPO
+update on a prompt is a non-negative weight times the gradient of that
+prompt's success probability, $\E[\hat g] = W_G(p)\,\nabla p$ with
+$W_G \ge 0$ \citep{davis2025objective}, so a prompt's own update can
+only raise its success. The theoretical papers we build on all work in
+settings where this holds, because prompts do not interact: Mroueh's
+success amplification uses a tabular policy and infinite groups
+\citep{mroueh2025rlvr}, Suk and Duan study one prompt
+\citep{suk2025gradientgap}, and the advantage-shaping analysis of
+\citet{thrampoulidis2026passk} is a per-prompt surrogate in the limit
+$G \to \infty$.
+
+In a real model they do. All prompts share one set of parameters, so
+the update on one prompt also moves every other prompt. This report
+asks a single question: \emph{does the per-prompt guarantee survive
+shared parameters?} We answer it in a synthetic task where the success
+probability $p$ and its gradient are computed exactly, so every
+prediction can be checked without estimation noise, and where we can
+add or remove sharing one step at a time.
+
+The answer is no. With shared parameters, 93--97\% of a prompt's change
+comes from the updates of other prompts. When prompts are grouped by
+their correct answer, prompts with the same answer help each other and
+prompts with different answers hurt each other. A majority answer class
+then pushes a correct minority class down to $p \approx 0$, a failure
+we call \emph{minority collapse}. At a 90/10 split the worst class
+ends below $10^{-3}$ success in 13 of 16 settings,
+while supervised training on the same labels loses no prompt. The
+underlying mechanism is known in other forms, as interference between
+contexts that share parameters \citep{schaul2019ray} and as the
+vanishing gradient of a softmax policy at low probability
+\citep{razin2024vanishing,mei2020global}. What we add is an exact
+account of when this happens under GRPO, when it cannot, and what
+prevents it.
+
+\paragraph{Contributions.}
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+  \item \textbf{Sharing breaks the guarantee (\cref{sec:sharing}).} We
+    write each prompt's change as a sum over all prompts, weighted by
+    the kernel $\kappa(x,x') = \langle \nabla p_x, \nabla p_{x'}
+    \rangle$, and measure that the other prompts supply 93--97\% of it.
+    The total objective still rises; individual prompts need not.
+  \item \textbf{Minority collapse and when it starts
+    (\cref{sec:collapse}).} A higher majority share causes collapse in
+    a confirmatory test on fresh tasks (20/20 tasks in all 16 cells).
+    We define the majority by its push rather than its head count, and
+    derive that the minority starts to fall when the majority share
+    exceeds $m^* = 1/(1+c)$, where $c$ depends only on the feature
+    kernel; this matches 1,080 runs to a median error of 0.14\%.
+  \item \textbf{A two-prompt model (\cref{sec:two-prompt,sec:condition}).}
+    The collapse survives with two prompts, two answers and two
+    weights. The feature overlap $\gamma$ splits it into three regimes:
+    no fall, fall and recovery, and a fall that stays down. We prove
+    that if every pair of prompts interacts non-negatively, no prompt's
+    success can fall (a condition suggested by Sharan Vaswani), and
+    confirm it at full size in 60/60 tasks.
+  \item \textbf{Prevention and its limits (\cref{sec:prevention}).}
+    Forward KL to the start policy, pass@$k$ rewards and a balanced
+    warm start each prevent the collapse when used from the start, at a
+    cost in speed or pass@1. No single change meets our registered bar
+    of keeping both classes above 0.9, and each has a constructed
+    failure case.
+  \item \textbf{A check in a real model (\cref{sec:beyond}).} The same
+    collapse appears in Qwen2.5-0.5B \citep{qwen2025qwen25} on short
+    answers the model cannot tell apart, in 54 of 54 runs at majority
+    share $m \ge 0.8$, while supervised training on the same labels
+    keeps the minority.
+\end{itemize}
 
 
 % =====================================================================
@@ -187,6 +258,7 @@
 \todo{dose-response; harm measures}
 % - Fig: dose_response.png (A1). Fig: harm.png (pass@k crossover vs
 %   start policy; coverage E[1/p]; worst class).
+%   pass@8: say the start policy is uniform by construction.
 % - Source: analysis/v3o/a1_cells.csv, harm_cells.csv, HARM.md.
 
 \subsection{Robustness to the number of classes and vocabulary}
@@ -227,9 +299,8 @@
 
 
 % ---------------------------------------------------------------------
-% Bibliography: uncomment once the first \citep is in.
-% \bibliographystyle{plainnat}
-% \bibliography{ref}
+\bibliographystyle{plainnat}
+\bibliography{ref}
 
 
 % =====================================================================
