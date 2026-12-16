@@ -427,42 +427,248 @@ trajectories under a controlled class imbalance.
 % =====================================================================
 \section{Minority collapse}
 \label{sec:collapse}
-% ~2.5 pages
+% Sources: analysis/theory/odds_law.md, minimal_example.md;
+% analysis/v3o/SUMMARY.md (A1), HARM.md; analysis/v3r/SUMMARY.md (T30);
+% analysis/v3a, v3d (supervised control, T11, projection); docs/story.md
+% S5-S6 (T15, T22, T26). Figures: odds_two_prompt.pdf, collapse.pdf.
+
+\Cref{sec:sharing} showed that, at the start of training, prompts of
+one class pull each other up and push every other class down. This
+section asks when the push wins, when it cannot, and what it costs.
+Throughout, class 1 is the majority with share $m$, and the other
+$K-1$ classes, the \emph{minority}, share the rest equally. A prompt is
+\emph{absorbed} when its success stays below $10^{-3}$ over the last
+20\% of training, counting only prompts that started above $10^{-2}$.
 
 \subsection{Majority by push, not by head count}
 \label{sec:push}
-\todo{definition of majority; odds law; threshold}
-% - Push ratio R = |P_A| / P_B; odds law R = c m/(1-m);
-%   c = (K-1)k_BA / [(K-1)k_same - (K-2)k_diff]; m* = 1/(1+c).
-% - Fig: push.png. Source: docs/story.md S5.
+
+Write $\mathcal A = X_1$ for the majority prompts and $\mathcal B$ for
+the minority prompts. The \emph{push} of a set $S$ on prompt $y$ is its
+part of \eqref{eq:decomp},
+$P_S(y) = \sum_{x \in S} q_x W(p_x)\, \kappa(y,x)$. Summed over the
+minority, $\mathcal A$ pushes down and $\mathcal B$ pulls up, and the
+\emph{push ratio}
+\[
+  R = \frac{-\sum_{y \in \mathcal B} P_{\mathcal A}(y)}
+           {\sum_{y \in \mathcal B} P_{\mathcal B}(y)}
+\]
+says which wins: the minority's average success starts to fall exactly
+when $R > 1$. We call $\mathcal A$ the majority \emph{for} $\mathcal B$
+when $R > 1$. This is a statement about push, not head count, and the
+two can disagree (\cref{sec:two-prompt}). At the uniform start, the
+kernel \eqref{eq:kernel} gives $R$ in closed form.
+
+\begin{proposition}[Odds law]
+\label{prop:odds}
+For the linear softmax policy at the uniform start (and for an MLP
+whose output layer starts at zero, with $\psi$ its last hidden layer),
+\[
+  R = c\,\frac{m}{1-m},
+  \qquad
+  c = \frac{(K-1)\,k_{\mathcal{BA}}}{(K-1)\,k_{\mathrm{same}} - (K-2)\,k_{\mathrm{diff}}},
+\]
+where $k_{\mathcal{BA}}$ is the mean of $\langle \psi(y), \psi(x)
+\rangle$ over a minority prompt $y$ and a majority prompt $x$,
+$k_{\mathrm{same}}$ the same over pairs of minority prompts of one
+class (self-pairs included) and $k_{\mathrm{diff}}$ over pairs of
+minority prompts of different classes. The minority starts to fall
+exactly when $m > m^* = 1/(1+c)$.
+\end{proposition}
+
+\noindent
+The proof is in \cref{app:odds}. The threshold is not $m = 1/2$. If the
+features carry no class information, $k_{\mathcal{BA}} =
+k_{\mathrm{same}} = k_{\mathrm{diff}}$, then $c = K-1$ and $m^* = 1/K$:
+any majority at all starts to push. If prompts of one class look more
+alike than prompts of different classes, $c$ is smaller and the
+threshold moves up. Nothing in \cref{prop:odds} is fitted. Against the
+measured first step of 1,080 runs ($K = 2, 3, 5$; linear and MLP;
+feature correlation $\rho = 0.5, 0.9$), it has a median error of
+0.14\% (\cref{fig:odds}a); the residual is the second-order term of a
+finite step. The law fixes only the first step. Absorption at the end
+of training starts at a clearly larger $m$ than $m^*$, and we have no
+formula for that second threshold.
 
 \subsection{The simplest case: two prompts}
 \label{sec:two-prompt}
-\todo{two-prompt model; three regimes}
-% - a = (1,0), b = (gamma, 1/2). gamma <= 0 never falls;
-%   0 < gamma <= 1 falls and recovers; gamma > alpha/beta stays down.
-% - Only one side can fall at the start (Cauchy-Schwarz).
-% - Fig: two_prompt_phase.png. Proofs -> Appendix A.
+
+The collapse needs very little. Take $K = 2$ answers and two prompts: a
+majority prompt with features $a = (1, 0)$, answer 1 and share $m$, and
+a minority prompt with features $b = (\gamma, \tfrac12)$, answer 2 and
+share $1-m$. The \emph{overlap} $\gamma = \langle a, b \rangle$ measures
+how much the minority looks like the majority. The policy is linear
+softmax from zero, so there are two weights that matter. At the start
+(\cref{app:two-prompt}),
+\[
+  R = \frac{\gamma\, m}{(1-m)\,(\gamma^2 + \tfrac14)} .
+\]
+Two facts follow. First, at most one prompt can fall at the start:
+both falling would need $\gamma^2 > \norm{b}^2 = \gamma^2 + \tfrac14$,
+and in general this is the Cauchy--Schwarz inequality. Second, the
+prompt that falls need not be the less frequent one. At $m = 0.9$ the
+majority prompt falls instead once $\gamma > 9$, because the minority
+prompt's gradient is then much larger. This is why we define the
+majority by push.
+
+\Cref{fig:odds}b follows the exact flow to time $10^{14}$, far past
+normal training ($10^3$--$10^4$), on a grid of $\gamma$ and $m$. It
+shows three regimes:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item $\gamma \le 0$: the minority never falls (\cref{sec:condition}).
+  \item $0 < \gamma \le 1$ and $R > 1$: the minority falls and recovers,
+    after a plateau that grows as $\gamma \to 1$ (lowest success 0.17
+    at $\gamma = 0.5$, $5 \cdot 10^{-4}$ at $\gamma = 0.9$, $m = 0.9$).
+  \item $\gamma > 1$ and a deep enough fall: the minority stays down
+    ($10^{-17}$ at $\gamma = 1.2$, $m = 0.9$).
+\end{itemize}
+The boundary $\gamma = 1$ has a reason. Far into a collapse, the
+majority's push fades like $e^{-\alpha u}$ in its margin $u$ and the
+minority's own pull like $e^{-\beta v}$ in its deficit $v$. A collapsed
+state persists only if $\gamma > \alpha/\beta$
+(\cref{app:tail}). For GRPO at any $G$ and for REINFORCE,
+$\alpha/\beta = 1$; for pass@$k$ rewards it is $k$; for supervised
+training the minority's pull never fades ($\beta = 0$), so it never
+stays down. The outcome is the same under the mean rule and GRPO at
+$G = 2$, $8$ and $\infty$, so neither finite groups nor the
+standard-deviation normalisation is needed. Sampled GRPO ($G = 8$)
+agrees: at $\gamma = 1.2$, $m = 0.9$, all 20 seeds end below $10^{-3}$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{odds_two_prompt}
+  \caption{When the minority starts to fall, and whether it stays down.
+  (a)~Measured push ratio at the first step against the odds law
+  (\cref{prop:odds}), using each task's features and realised share;
+  nothing is fitted. (b)~Two-prompt model: outcome of the exact flow to
+  time $10^{14}$ over the overlap $\gamma$ and the majority share $m$.
+  Above the black curve the first step lowers the minority; the dashed
+  line is $\gamma = \alpha/\beta = 1$.}
+  \label{fig:odds}
+\end{figure}
 
 \subsection{When collapse cannot happen}
 \label{sec:condition}
-\todo{non-negative interaction condition (credit instructor); T30}
-% - Three-line proof; T30 confirms 60/60. Fig: t30_condition.png.
 
-\subsection{Collapse in the full toy, and why it is harmful}
+The sign of $\kappa$ can be ruled out by the data. Consider a softmax
+policy that is linear in joint features,
+$\pi_\theta(y \mid x) \propto \exp(\langle \theta, \phi(x,y) \rangle)$,
+with one correct answer $y^*_x$ per prompt, and let
+$d(x,y) = \phi(x, y^*_x) - \phi(x, y)$.
+
+\begin{proposition}[Non-negative interactions]
+\label{prop:condition}
+If $\langle d(x,y), d(x',y') \rangle \ge 0$ for every pair of different
+prompts $x \ne x'$ and all answers $y, y'$, then along the expected
+update of any rule with $W \ge 0$ no prompt's success ever decreases.
+\end{proposition}
+
+\begin{proof}
+$\nabla_\theta \log \pi_\theta(y^* \mid x) = \sum_y \pi_\theta(y \mid
+x)\, d(x,y)$, so $\nabla_\theta p_x = p_x \sum_y \pi_\theta(y\mid x)\,
+d(x,y)$. Hence $\kappa(x,x') = p_x p_{x'} \sum_{y,y'} \pi_\theta(y\mid
+x)\, \pi_\theta(y'\mid x') \langle d(x,y), d(x',y') \rangle \ge 0$ for
+$x \ne x'$ at every $\theta$, and every term of \eqref{eq:decomp} is
+non-negative.
+\end{proof}
+
+\noindent
+This condition was suggested to us by Professor Sharan Vaswani; we
+give the short proof for the softmax-linear case. Tabular policies are
+the special case where every cross-prompt product is zero. For the
+class-label features of our task it requires that prompts of the same
+class have non-negative feature products and that prompts of different
+classes have orthogonal features for $K \ge 3$ (non-positive products
+for $K = 2$); in the two-prompt model it reads $\gamma \le 0$. The
+statement is about the expected-update flow and does not cover finite
+steps, sampling noise or Adam.
+
+We tested it at full size (registered). Each class gets its own block
+of five feature coordinates, and one extra coordinate of strength $s$
+is shared by every prompt; $s = 0$ meets the condition exactly and any
+$s > 0$ breaks it for every cross-class pair ($K = 3$ answer classes and $N = 512$ prompts).
+At $s = 0$ no prompt's success ever fell, in 60 of 60 tasks up to flow
+time $10^8$. Breaking the condition brings the collapse back, but not
+at once: at $m = 0.9$ nothing is absorbed up to $s = 2$, although the
+first-step push ratio is already up to 7, and every minority prompt is
+absorbed from $s = 4$ (\cref{fig:collapse}b). At balance nothing is
+absorbed at any $s$, and sampled GRPO gives the same picture.
+
+\subsection{Collapse in the full task, and why it is harmful}
 \label{sec:harm}
-\todo{dose-response; harm measures}
-% - Fig: dose_response.png (A1). Fig: harm.png (pass@k crossover vs
-%   start policy; coverage E[1/p]; worst class).
-%   pass@8: say the start policy is uniform by construction.
-% - Source: analysis/v3o/a1_cells.csv, harm_cells.csv, HARM.md.
+
+The main test is registered and confirmatory. On the full task
+($K = 3$ answer classes and $N = 512$ prompts) we vary only the majority share,
+$m \in \{1/3, 0.5, 0.7, 0.9\}$, in 16 settings: linear and MLP
+policies, feature correlation $\rho = 0.5$ and $0.9$, SGD and Adam,
+and the exact update and sampled GRPO ($G = 8$). Each setting has 20
+tasks our analysis never saw before. The share of minority prompts absorbed is
+higher at $m = 0.9$ than at balance in 20 of 20 tasks in every setting
+(Holm-adjusted $p = 4.8 \cdot 10^{-6}$ over a family of five tests),
+and it rises with $m$ in all 16 (\cref{fig:collapse}a). At $m = 0.9$ it
+is 0.37--1.00; at balance at most 0.045. In the original batch,
+supervised training on the same labels absorbed no prompt in any of
+the 16 settings.
+
+Three exploratory checks support the push as the cause. Hard majority
+prompts are never absorbed, so collapse follows the class, not the
+difficulty. A step on the majority prompts alone lowers the minority in
+every run, by 4--17 times the minority's own gain. Projecting the
+majority's harmful component out of the update prevents the collapse
+in 16 of 16 settings.
+
+The loss is harmful by standard measures. At $m = 0.9$ the worst class
+ends below $10^{-3}$ success in 13 of 16 settings, and the coverage
+measure $\E[1/p]$, the expected number of samples needed to find a
+correct answer, grows from 3 at the start to between $10^{3.9}$ and
+$10^{21}$. The model is also no longer able to cover all prompts at
+large $k$: pass@64 falls from 1.00 to 0.90--0.95, and the start policy
+overtakes the trained one by $k = 8$ in every setting. The start
+policy is uniform by construction, which makes this last comparison
+favourable to it.
+
+How long does it last? In the two-prompt model a collapse is
+permanent only past the threshold of \cref{sec:two-prompt}. At full
+size it is mostly a very long plateau: following the exact flow far
+past normal training, the minority recovers at flow time
+$10^{7.5}$--$10^{12}$ for $\rho \ge 0.9$, and not at all within that
+horizon for $\rho = 0.95$ at $m = 0.9$, against $10^3$--$10^4$ for a
+training run. For practical purposes the minority is lost.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{collapse}
+  \caption{Collapse at full size. (a)~Share of minority prompts absorbed
+  against the majority share (median over 20 fresh tasks) in the 16
+  confirmatory settings; faint lines are $\rho = 0.5$. (b)~Block
+  features with one shared coordinate of strength $s$ (exact update,
+  20 tasks per point). At $s = 0$ the condition of
+  \cref{prop:condition} holds and nothing falls.}
+  \label{fig:collapse}
+\end{figure}
 
 \subsection{Robustness to the number of classes and vocabulary}
 \label{sec:vocab}
-\todo{K and vocabulary (T15, T22, T26)}
-% - More classes make collapse easier (T15); junk tokens delay but
-%   complete from m = 0.6 (T22); 4-token answers keep it (T26).
-% - Untested: answer positions shared across classes -> Sec. 6.
+
+A common objection is that three answer classes and single-token
+answers are too simple. $K$ counts the answer classes, not the
+vocabulary. Write $V$ for the number of tokens the policy can answer
+with; in the main task $V = K$. We varied both. More classes make the collapse
+\emph{easier}: at $\rho = 0.9$ absorption starts from $m \approx 0.62$
+for $K = 2$, $0.45$--$0.53$ for $K = 3$ and $0.32$--$0.40$ for $K = 5$.
+A larger vocabulary delays it but does not prevent it: with $K = 2$
+classes and $V$ up to 20, so up to 18 tokens that are correct for no
+prompt, the first push shrinks as $1/(V-1)$ ($R$ at $m = 0.9$ falls
+from 8.3 to 0.45), yet at $V = 20$ the minority is fully absorbed from
+$m = 0.6$. Answers of four tokens keep it: the odds law holds within
+5\% in 320 of 320 runs and absorption stays at 98--100\% in 6 of 8
+settings. A small transformer that reads token prompts, in the
+environment of \citet{li2026wrong}, shows the same collapse
+(confirmatory, 20 of 20 seeds) and the same law. One case we did not
+test is answers whose tokens agree across classes well above chance,
+such as a shared format or shared steps; those positions pull classes
+together and could make the net interaction positive
+(\cref{sec:beyond}).
 
 
 % =====================================================================
@@ -504,8 +710,6 @@ trajectories under a controlled class imbalance.
 
 \section{Proofs}
 \label{app:proofs}
-\todo{odds law; two-prompt regimes; non-negative interaction condition}
-
 We do not re-derive the identity \eqref{eq:identity}; see
 \citet{davis2025objective}. Throughout, training follows the expected
 update
@@ -574,6 +778,108 @@ If $F$ is any function with $F' = W$, then
 $\frac{d}{dt} \sum_x q_x F(p_x) = \sum_x q_x W(p_x)\, \dot p_x \ge 0$,
 so the surrogate $\sum_x q_x F(p_x)$ never decreases along the flow.
 Nothing in the identity bounds an individual $\dot p_x$ from below.
+
+\subsection{The odds law (\cref{prop:odds})}
+\label{app:odds}
+Let $n$ prompts have share $q_x = 1/n$, with $n_{\mathcal A} = mn$
+majority prompts and $n_{\mathcal B} = (1-m)n$ minority prompts split
+equally over $K-1$ classes. At the uniform start every prompt has the
+same $p = 1/K$, so $W(p)$ is a common factor $w$, and by
+\cref{app:kernel} $\kappa(y,x) = K^{-2}(\1[c(y)=c(x)] - 1/K)\,
+k(y,x)$ with $k(y,x) = \langle \psi(y), \psi(x) \rangle$. Summing over
+the minority,
+\[
+  \sum_{y \in \mathcal B} P_{\mathcal A}(y)
+    = -\frac{w}{nK^3}\, S_{\mathcal{BA}},
+  \qquad
+  \sum_{y \in \mathcal B} P_{\mathcal B}(y)
+    = \frac{w}{nK^2}\Big[\big(1 - \tfrac1K\big) S_{\mathrm{same}}
+      - \tfrac1K S_{\mathrm{diff}}\Big],
+\]
+where $S_{\mathcal{BA}}$ sums $k(y,x)$ over $y \in \mathcal B$,
+$x \in \mathcal A$; $S_{\mathrm{same}}$ over pairs of minority prompts
+of the same class (self-pairs included); and $S_{\mathrm{diff}}$ over
+pairs of minority prompts of different classes. So
+$R = S_{\mathcal{BA}} / [(K-1) S_{\mathrm{same}} - S_{\mathrm{diff}}]$.
+The three sums have $n_{\mathcal B} n_{\mathcal A}$,
+$n_{\mathcal B}^2/(K-1)$ and $n_{\mathcal B}^2 (K-2)/(K-1)$ terms.
+Writing each as its number of terms times its mean $k$,
+\[
+  R = \frac{n_{\mathcal A} n_{\mathcal B}\, k_{\mathcal{BA}}}
+           {n_{\mathcal B}^2\, k_{\mathrm{same}}
+            - n_{\mathcal B}^2 \frac{K-2}{K-1} k_{\mathrm{diff}}}
+    = \frac{m}{1-m} \cdot
+      \frac{(K-1)\, k_{\mathcal{BA}}}
+           {(K-1)\, k_{\mathrm{same}} - (K-2)\, k_{\mathrm{diff}}} .
+\]
+The minority's summed change is
+$\sum_{\mathcal B} (P_{\mathcal A} + P_{\mathcal B})$, which is negative
+exactly when $R > 1$ (given $\sum_{\mathcal B} P_{\mathcal B} > 0$),
+that is when $m/(1-m) > 1/c$, or $m > 1/(1+c)$. For the MLP, if the
+output layer starts at zero then at the start only the output layer
+has a non-zero gradient, and the same argument applies with $\psi$ the
+last hidden layer (plus a constant).
+
+\subsection{The two-prompt model}
+\label{app:two-prompt}
+With $K = 2$ only the difference $w = \Theta_1 - \Theta_2$ of the two
+rows matters. The majority's margin is $u = \langle w, a \rangle$ and
+its success $\sigma(u)$; the minority's margin is
+$s = -\langle w, b \rangle$ and its success $\sigma(s)$, with $\sigma$
+the logistic function. Let $h(z) = W(\sigma(z))\, \sigma(z)\,
+\sigma(-z)$. Up to a constant rescaling of time, the expected update
+gives
+\[
+  \dot u = m\, h(u) \norm{a}^2 - (1-m)\, h(s)\, \langle a, b \rangle,
+  \qquad
+  \dot s = -m\, h(u) \langle a, b \rangle + (1-m)\, h(s) \norm{b}^2 .
+\]
+At the start $u = s = 0$, so both weights equal $h(0)$ and the
+minority falls exactly when $m\gamma > (1-m)\norm{b}^2$, that is
+$R = \gamma m / ((1-m)(\gamma^2 + \tfrac14)) > 1$. The majority falls
+exactly when $(1-m)\gamma > m$. Multiplying the two conditions gives
+$\gamma^2 > \norm{b}^2 = \gamma^2 + \tfrac14$, which is impossible, so
+at most one prompt falls at the start. In general the product
+condition reads $\langle a, b \rangle^2 > \norm{a}^2 \norm{b}^2$, which
+Cauchy--Schwarz rules out. At $m = 0.9$ the majority falls when
+$\gamma > 9$.
+
+\subsection{When a collapse persists}
+\label{app:tail}
+On a collapsed branch $u \to \infty$ and the minority's deficit
+$v = -s \to \infty$. Write the tails of the weights as
+$h(u) \approx C_{\mathcal A} e^{-\alpha u}$ and
+$h(-v) \approx C_{\mathcal B} e^{-\beta v}$. The exponents are
+$\alpha = \beta = 1$ for the mean rule, REINFORCE and GRPO at finite
+$G$; $\alpha = \beta = \tfrac12$ for GRPO at $G = \infty$; $\alpha = k$,
+$\beta = 1$ for unbiased pass@$k$; and $\beta = 0$ for supervised
+training ($W = 1/p$). With $X = e^{\alpha u}$, $Y = e^{\beta v}$ and
+$g = \langle a, b \rangle$, the flow becomes
+\[
+  \dot X = \alpha\big[m C_{\mathcal A} \norm{a}^2
+      - (1-m) C_{\mathcal B}\, g\, X/Y\big],
+  \qquad
+  \dot Y = \beta\big[m C_{\mathcal A}\, g\, Y/X
+      - (1-m) C_{\mathcal B} \norm{b}^2\big].
+\]
+The right-hand sides are homogeneous of degree zero, so there are
+self-similar solutions $X = \xi^* t$, $Y = \zeta^* t$ with
+\[
+  \zeta^* = \frac{\beta (1-m) C_{\mathcal B} \norm{b_\perp}^2}
+                 {\beta\gamma/\alpha - 1},
+\]
+where $b_\perp$ is the part of $b$ orthogonal to $a$. This is positive
+only when $\gamma > \alpha/\beta$, so a collapsed branch exists only
+then. The branch is a saddle: the ratio $Y/X$ obeys a linear equation,
+so the separating line in the tail is $\beta v - \alpha u =
+\mathrm{const}$. States above it stay down, with the minority's success
+decaying like $t^{-\gamma/\alpha}$; states below it recover. So a
+collapse persists when $\gamma > \alpha/\beta$ \emph{and} the fall is
+deep enough to cross that line. We checked this against the exact
+flow: the late decay rate matches $-\gamma/\alpha$ to three digits,
+and 20 of 20 flows started on either side of the line go the predicted
+way. The algebra is verified symbolically in the repository
+(\texttt{tests/test\_theory\_symbolic.py}).
 
 \section{Experimental setup and full tables}
 \label{app:setup}

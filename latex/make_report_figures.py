@@ -15,7 +15,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.ticker import FixedLocator, NullLocator  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ANALYSIS = ROOT / "analysis"
@@ -69,7 +72,87 @@ def sharing():
     save(fig, "sharing")
 
 
-FIGURES = [sharing]
+
+def plain_log_ticks(axis, ticks):
+    axis.set_major_locator(FixedLocator(ticks))
+    axis.set_major_formatter(lambda v, _: f"{v:g}")
+    axis.set_minor_locator(NullLocator())
+
+
+def odds_two_prompt():
+    """Sec. 4.1-4.2: the odds law against step-0 runs, and the two-prompt phase diagram."""
+    odds = pd.read_csv(ANALYSIS / "theory" / "odds_law_runs.csv")
+    phase = pd.read_csv(ANALYSIS / "theory" / "minimal_example" / "phase.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.4), gridspec_kw={"wspace": 0.42, "width_ratios": [1, 1.25]})
+
+    ax = axes[0]
+    # The realized majority share of each task (share_a), not the grid value m.
+    x = odds.c * odds.share_a / (1 - odds.share_a)
+    for (K, h), col in zip(odds.groupby("K"), ("#4C72B0", "#DD8452", "#55A868")):
+        ax.scatter(x[h.index], h.R, s=4, alpha=0.5, color=col, label=f"$K={K}$", lw=0)
+    xx = np.logspace(np.log10(x.min()), np.log10(x.max()), 50)
+    ax.plot(xx, xx, "k--", lw=0.8)
+    ax.set(xscale="log", yscale="log", xlabel="predicted $c\\,m/(1-m)$", ylabel="measured $R$ at step 0",
+           title="(a) odds law, %d runs" % len(odds))
+    plain_log_ticks(ax.xaxis, [0.3, 1, 3, 8])
+    plain_log_ticks(ax.yaxis, [0.3, 1, 3, 8])
+    ax.legend(loc="upper left", handletextpad=0.1, markerscale=2.5)
+
+    ax = axes[1]
+    styles = {"never falls": ("#55A868", "o"), "falls and recovers": ("#DD8452", "s"),
+              "stays down": ("#C44E52", "^")}
+    for outcome, (color, marker) in styles.items():
+        d = phase[phase.outcome == outcome]
+        ax.scatter(d.gamma, d.m, s=2.5, color=color, marker=marker, label=outcome, lw=0)
+    g = np.linspace(0.01, 3, 300)
+    ax.plot(g, (g ** 2 + 0.25) / (g ** 2 + 0.25 + g), "k-", lw=1, label="$R=1$")
+    ax.axvline(1, color="k", ls="--", lw=0.7)
+    ax.set(xlabel="overlap $\\gamma$", ylabel="majority share $m$", ylim=(0.49, 0.96),
+           title="(b) two prompts, exact flow")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.0, 1.02), markerscale=3, handletextpad=0.2, borderaxespad=0)
+    save(fig, "odds_two_prompt")
+
+
+def collapse():
+    """Sec. 4.3-4.4: absorption against m on fresh tasks (A1), and the condition at full size (T30)."""
+    a1 = pd.read_csv(ANALYSIS / "v3o" / "a1_cells.csv")
+    t30 = pd.read_csv(ANALYSIS / "v3r" / "t30_cells.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.3), gridspec_kw={"wspace": 0.35})
+
+    ax = axes[0]
+    ms = [1 / 3, 0.5, 0.7, 0.9]
+    cols = ["rate_m0.333", "rate_m0.5", "rate_m0.7", "rate_m0.9"]
+    arch_col = {"linear": "#4C72B0", "mlp": "#C44E52"}
+    for _, row in a1.iterrows():
+        arch, rho, opt, update = row.cell.split("/")
+        ax.plot(ms, row[cols].astype(float), marker="o", ms=2.5, lw=0.9, color=arch_col[arch],
+                ls="-" if update == "expected_full" else ":", alpha=0.85 if rho == "0.9" else 0.4)
+    ax.set(xlabel="majority share $m$", ylabel="minority prompts absorbed", xticks=ms,
+           xticklabels=["1/3", "0.5", "0.7", "0.9"], ylim=(-0.03, 1.03), title="(a) collapse on fresh tasks")
+    handles = [Line2D([], [], color=arch_col["linear"], label="linear"),
+               Line2D([], [], color=arch_col["mlp"], label="MLP"),
+               Line2D([], [], color="k", label="exact update"),
+               Line2D([], [], color="k", ls=":", label="sampled GRPO")]
+    ax.legend(handles=handles, loc="upper left", fontsize=7, handlelength=1.6)
+
+    ax = axes[1]
+    d = t30[(t30["update"] == "expected_full") & (t30.eta_tilde == 0.5)]
+    xs = sorted(d.s.unique())
+    pos = {s: i for i, s in enumerate(xs)}
+    colors = {0.333: "#55A868", 0.7: "#DD8452", 0.9: "#C44E52"}
+    for m, g in d.groupby(d.m.round(3)):
+        g = g.sort_values("s")
+        ax.plot([pos[s] for s in g.s], g["median"], marker="o", ms=2.5, lw=0.9, color=colors[m],
+                label="$m=1/3$" if m < 0.34 else f"$m={m:g}$")
+    ax.axvspan(-0.3, 0.3, color="#55A868", alpha=0.12)
+    ax.set_xticks(range(len(xs)), [f"{s:g}" for s in xs])
+    ax.set(xlabel="shared feature strength $s$", ylabel="minority prompts absorbed", ylim=(-0.03, 1.03),
+           title="(b) breaking the condition")
+    ax.legend(loc="center left", fontsize=7)
+    save(fig, "collapse")
+
+
+FIGURES = [sharing, odds_two_prompt, collapse]
 
 if __name__ == "__main__":
     words = sys.argv[1:]
