@@ -1,6 +1,7 @@
 """Write llm/jobs/q.txt: suite Q, reverse KL (the direction GRPO uses) and gradient clipping on the grader,
 pre-registered in analysis/review/PREREG_Q.md. One run per line, for llm/queue.sh. The settings copy suites P, R/D
 and M exactly, so their runs are the controls.
+Addendum 1 (PREREG_Q_addendum1.md) writes llm/jobs/qx.txt: more clipped and unclipped seeds, and clipping on codes.
 usage: python llm/jobs/make_q.py"""
 POOL = "--pool $HOME/rlvr_results/llm/pools/gsm8k_verifier.json"
 VER = (f"python llm/codes.py train --task verifier --verifier-ref {POOL} --opt adam --lr 1e-6 --train-micro 4 --eval-chunk 32 "
@@ -18,3 +19,10 @@ for s in range(3):
         jobs.append(f"{VER} --m {m} --max-grad-norm 1 --seed {s}")
 open("llm/jobs/q.txt", "w").write("\n".join(MEM + "; " + j for j in jobs) + "\nSTOP\n")
 print(len(jobs), "runs, one per line")
+
+# Addendum 1: grader 95% seeds 3-8 with and without clipping; codes 95% with clipping, seeds 0-2 (suite M's settings)
+CODES = "python llm/codes.py train --overlap high --opt adam --lr 1e-6 --out $OUT --rule grpo --m 0.95 --eval-every 25"
+jx = [f"{VER} --m 0.95{c} --seed {s}" for s in range(3, 9) for c in (" --max-grad-norm 1", "")]
+jx += [f"{CODES} --max-grad-norm 1 --seed {s}" for s in range(3)]
+open("llm/jobs/qx.txt", "w").write("\n".join(MEM + "; " + j for j in jx) + "\nSTOP\n")
+print(len(jx), "addendum runs, one per line")
