@@ -38,6 +38,8 @@
 \usepackage{graphicx}
 \usepackage{subcaption}
 \usepackage{enumitem}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage[capitalize,noabbrev]{cleveref} % must load after hyperref
 
 \graphicspath{{../figures/out/}}
@@ -170,12 +172,15 @@ prevents it.
     exceeds $m^* = 1/(1+c)$, where $c$ depends only on the feature
     kernel; this matches 1,080 runs to a median error of 0.14\%.
   \item \textbf{A two-prompt model (\cref{sec:two-prompt,sec:condition}).}
-    The collapse survives with two prompts, two answers and two
-    weights. The feature overlap $\gamma$ splits it into three regimes:
-    no fall, fall and recovery, and a fall that stays down. We prove
-    that if every pair of prompts interacts non-negatively, no prompt's
-    success can fall (a condition suggested by Sharan Vaswani), and
-    confirm it at full size in 60/60 tasks.
+    The collapse arises even in a simple setting with two prompts, two
+    answers and two weights. The feature overlap $\gamma$ splits it
+    into three regimes: no fall, fall and recovery, and a fall that
+    stays down. We prove that if every pair of prompts interacts
+    non-negatively, no prompt's success can fall (a condition suggested
+    by Professor Sharan Vaswani), and confirm it at full size in 60/60
+    tasks.
+    % For a publication, cite the condition to its original source
+    % (the instructor's paper, if it contains it) instead.
   \item \textbf{Prevention and its limits (\cref{sec:prevention}).}
     Forward KL to the start policy, pass@$k$ rewards and a balanced
     warm start each prevent the collapse when used from the start, at a
@@ -193,25 +198,109 @@ prevents it.
 % =====================================================================
 \section{Setup and prior results as special cases}
 \label{sec:setup}
-% ~1 page
-\todo{setup; identity; grid of settings}
-% - RLVR/GRPO setup: prompts x, K answer classes, group size G,
-%   binary verifier, p_x = prob. of correct answer.
-% - Identity: E[g_hat] = W_G(p) grad p, W_G >= 0.
-%   Tabular => per-prompt guarantee is exact.
-% - Table: prior papers as corners of the grid
-%   (tabular/linear/NN x one/many prompts x finite/infinite G x KL).
-%   Mroueh (tabular, G=inf); Suk & Duan (one prompt);
-%   Thrampoulidis et al. (G=inf). Source: docs/milestone_feedback.md.
-% - Table goes here: \label{tab:grid}
+% ~1 page. Sources: analysis/base/FINDINGS.md (tabular check),
+% docs/milestone_feedback.md (grid), report/latex/report.tex Table 2
+% (printed settings of each paper).
+
+\paragraph{Prompts and answers.}
+A training set has $N$ prompts. Each prompt $x$ has one correct answer
+class $c(x) \in \{1,\dots,K\}$, and a verifier returns $r(x,y) = 1$ if
+the answer $y$ is in class $c(x)$ and $0$ otherwise. We group prompts
+by their correct answer. The share of prompts whose answer is class 1
+is the majority share $m$; $m = 1/K$ is balanced.
+
+\paragraph{Policy.}
+A policy $\pi_\theta(y \mid x)$ with parameters $\theta$ gives the
+success probability $p_x(\theta) = \sum_y \pi_\theta(y\mid x)\,r(x,y)$.
+In our synthetic task a prompt is a feature vector $\psi(x) \in \R^d$
+and the policy is a softmax over the $K$ answers,
+$\pi_\Theta(y \mid x) \propto \exp\big((\Theta\psi(x))_y\big)$ with
+$\Theta \in \R^{K\times d}$, or the same with a small MLP in place of
+$\psi$. One-hot features give a \emph{tabular} policy, where no two
+prompts share a parameter; Gaussian features with correlation $\rho$
+and the MLP share them to a growing degree. Because $K$ is small,
+$p_x$ and $\nabla_\theta p_x$ are computed exactly.
+\Cref{app:setup} gives every setting.
+
+\paragraph{GRPO and the advantage gap.}
+For each prompt, GRPO samples $G$ answers with rewards
+$r_1,\dots,r_G$, sets $\hat A_i = (r_i - \bar r)/\sigma_r$ from the
+group's mean and standard deviation, and moves along
+$\hat g_x = \frac1G \sum_i \hat A_i \nabla_\theta \log
+\pi_\theta(y_i \mid x)$; a group with equal rewards gives no update.
+Plain GRPO has no KL term; we add one only as a fix
+(\cref{sec:prevention}). With binary rewards the expected update is
+\begin{equation}
+  \E[\hat g_x] = W_G(p_x)\,\nabla_\theta p_x,
+  \qquad
+  W_G(p) = \E[\hat A_i \mid r_i = 1] - \E[\hat A_i \mid r_i = 0] \ge 0,
+  \label{eq:identity}
+\end{equation}
+where $W_G$ is the \emph{advantage gap} \citep{davis2025objective}. For
+GRPO, $W_G = 1$ at $G = 2$ and $W_G \to 1/\sqrt{p(1-p)}$ as
+$G\to\infty$. Other rules differ only in $W$: the mean rule and RLOO
+have their own $W_G$, and supervised training on the correct answer has
+$W = 1/p$. Everything below holds for any rule with $W \ge 0$.
 
 \subsection{The per-prompt guarantee}
 \label{sec:guarantee}
-\todo{identity and tabular guarantee}
+
+Training follows the sum of the expected updates over prompts,
+$\dot\theta = \sum_{x'} q_{x'} W(p_{x'}) \nabla_\theta p_{x'}$, where
+$q_{x'}$ is the share of prompt $x'$. The success of prompt $x$ then
+changes as
+\begin{equation}
+  \dot p_x
+  = \underbrace{q_x W(p_x)\,\norm{\nabla_\theta p_x}^2}_{\text{own update}}
+  + \underbrace{\sum_{x' \ne x} q_{x'} W(p_{x'})\,\kappa(x,x')}_{\text{other prompts}},
+  \qquad
+  \kappa(x,x') = \langle \nabla_\theta p_x, \nabla_\theta p_{x'} \rangle .
+  \label{eq:decomp}
+\end{equation}
+The own-update term is never negative. This is the per-prompt
+guarantee: a prompt's own update can only raise its success.
+
+\begin{proposition}[Tabular policies]
+\label{prop:tabular}
+If no two prompts share a parameter, then $\kappa(x,x') = 0$ for
+$x \ne x'$, and $\dot p_x \ge 0$ for every prompt at all times.
+\end{proposition}
+
+\noindent
+The proof is one line: the gradients of different prompts live on
+disjoint coordinates, so the second sum in \eqref{eq:decomp} vanishes.
+In 2,268 tabular runs, no prompt's success ever decreased.
 
 \subsection{Prior work as special cases}
 \label{sec:related}
-\todo{grid table}
+
+\Cref{tab:grid} lists the analyses we build on in the setting each
+one states. Each sits in a corner where the second sum in
+\eqref{eq:decomp} is absent: the policy is tabular, there is one
+prompt, or prompts are analysed one at a time. The two papers closest
+to ours, \citet{schaul2019ray} and \citet{barakat2026prompt}, do
+include interaction, and we discuss them in \cref{sec:sharing}.
+
+\begin{table}[t]
+  \caption{Prior analyses in the setting each one states, and ours.}
+  \label{tab:grid}
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}L{2.3cm}L{2.0cm}L{1.8cm}L{1.7cm}L{1.5cm}L{3.0cm}@{}}
+    \toprule
+    Paper & Policy & Prompts & Group size & KL & Main result \\
+    \midrule
+    \citet{davis2025objective} & general & one at a time & finite $G$ & none & identity \eqref{eq:identity}; GRPO's surrogate objective \\
+    \citet{mroueh2025rlvr} & decoupled across prompts & one at a time & $G \to \infty$ & to the reference & success amplification \\
+    \citet{suk2025gradientgap} & general & one & expected & dropped & step-size thresholds \\
+    \citet{thrampoulidis2026passk} & general & one at a time & $G \to \infty$ surrogate & ignored & advantage shaping as a surrogate reward \\
+    \citet{schaul2019ray} & softmax, shared logits & 2 contexts & REINFORCE & none & interference; winner-take-all \\
+    \citet{barakat2026prompt} & general & many & exact, one step & none & interference kernel $\kappa$ \\
+    \midrule
+    \textbf{This work} & tabular, linear, MLP & many, shared, share $m$ & finite and exact & none; as a fix & when the minority collapses, and what prevents it \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 
 % =====================================================================
