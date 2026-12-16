@@ -100,7 +100,7 @@
 \begin{abstract}
 % Question -> one-line answer -> the condition for collapse ->
 % what prevents it -> one sentence on the LLM check.
-Analyses of GRPO show that a prompt's own expected update can only
+Theoretical analyses of GRPO show that a prompt's own expected update can only
 raise its success, but they assume prompts do not interact. We test
 whether this per-prompt guarantee survives shared parameters, in a
 synthetic task where success probabilities and their gradients are
@@ -169,17 +169,18 @@ what prevents it.
     kernel $\kappa(x,x') = \langle \nabla p_x, \nabla p_{x'} \rangle$;
     the total objective still rises, but individual prompts need not.
   \item \textbf{Minority collapse and when it starts
-    (\cref{sec:collapse}).} A higher majority share causes collapse in
-    a confirmatory test on fresh tasks (20/20 tasks in all 16 cells),
-    and the minority starts to fall at a share $m^* = 1/(1+c)$ set by
-    the feature kernel (median error 0.14\% over 1,080 runs).
+    (\cref{sec:collapse}).} The larger the majority's share, the more
+    of the minority is lost. In a confirmatory test this held in all 20
+    fresh tasks of each of 16 settings. We derive the share
+    $m^* = 1/(1+c)$ at which the minority starts to fall, where $c$
+    depends only on feature similarities.
   \item \textbf{A two-prompt model and a condition
-    (\cref{sec:two-prompt,sec:condition}).} Two prompts already show
-    three regimes (no fall, recovery, a fall that stays down). If every
+    (\cref{sec:two-prompt,sec:condition}).} Two prompts are enough to
+    show all three outcomes: no fall, a fall and recovery, and a fall
+    that stays down. If every
     pair of prompts interacts non-negatively, no prompt can fall (a
     condition suggested by Professor Sharan Vaswani, for a publication
-    this should be correctly cited to the true source); this holds at
-    full size in 60/60 tasks.
+    this should be correctly cited to the true source).
   \item \textbf{Prevention and its limits (\cref{sec:prevention}).}
     Forward KL, pass@$k$ and a balanced warm start prevent the collapse
     when used from the start, at a cost, but none meets our registered
@@ -197,7 +198,7 @@ what prevents it.
 % docs/milestone_feedback.md (grid), report/latex/report.tex Table 2
 % (printed settings of each paper).
 
-\paragraph{Prompts, responses and classes.}
+\paragraph{Prompts, responses, and classes.}
 A training set has $N$ prompts. For a prompt $x$ the model produces a
 response $y \in \mathcal Y$, a sequence of tokens, and a verifier marks
 it correct or not, $v(x,y) \in \{0,1\}$. The \emph{correct set} of $x$
@@ -431,7 +432,7 @@ prompt is
 \emph{absorbed} when its success stays below $10^{-3}$ over the last
 20\% of training, counting only prompts that started above $10^{-2}$.
 
-\subsection{Majority by push, not by head count}
+\subsection{The majority is defined by push, not by head count}
 \label{sec:push}
 
 Write $\mathcal A = X_1$ for the majority prompts and $\mathcal B$ for
@@ -771,11 +772,6 @@ imposed.
 
 
 % ---------------------------------------------------------------------
-\bibliographystyle{plainnat}
-\bibliography{ref}
-
-
-% ---------------------------------------------------------------------
 \section*{Author contributions}
 % Who did what, for the whole project and for each deliverable
 % (proposal, milestone, presentation, report).
@@ -783,6 +779,10 @@ imposed.
 Azaan Rehman contributed to the project as a whole (theory,
 experiments, analysis) and to each deliverable (proposal, milestone,
 presentation, final report). About one paragraph.}
+
+% ---------------------------------------------------------------------
+\bibliographystyle{plainnat}
+\bibliography{ref}
 
 
 % =====================================================================
