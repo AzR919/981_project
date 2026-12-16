@@ -41,11 +41,43 @@ strengths where forward KL does.
   The registered argument, that Adam undoes a uniform rescaling, was wrong: the clipped steps are not rescaled
   uniformly, and Adam's second-moment estimate then starts
   about 10⁵ times smaller.
-- **For the report.** The 99% collapse is robust to standard clipping; the 95% collapse is not. With clipping, the
-  0.5B grader's threshold lies between 95% and 99%, as at 1.5B without clipping. Conclusion 2's "6 of 6 at 95% or
-  99%" holds for the unclipped setting only and needs this caveat. Three seeds per cell.
+- **For the report:** see the addendum below, which supersedes this three-seed reading.
+
+## Addendum 1: nine seeds for clipping, and clipping on codes
+
+Predictions: `analysis/review/PREREG_Q_addendum1.md` (commit `85b99fe`, written after the results above, before any
+addendum run). 15 runs (tag `qx`, RTX 4090s, 2026-12-16): the 95% grader on seeds 3–8 with and without clipping, and
+the codes task at 95% with clipping on seeds 0–2. **All 3 predictions hold.**
+
+| Id | Prediction | Result | Verdict |
+|---|---|---|---|
+| Q4a | grader 95%, clipped, seeds 3–8: kept ≥ 3/6 (low confidence) | 3/6 (seeds 4, 5, 7) | holds |
+| Q4b | grader 95%, not clipped, seeds 3–8: collapsed ≥ 5/6 | 5/6 (seed 4 kept, "Yes" 0.89) | holds |
+| Q4c | codes 95%, clipped: collapsed ≥ 2/3 | 3/3 (minority 1e-10 to 5e-8) | holds |
+
+Over seeds 0–8 on the 95% grader:
+
+| | kept | collapsed |
+|---|---|---|
+| clipped to norm 1 | 5/9 (seeds 0, 1, 4, 5, 7; balanced accuracy 0.89–0.95) | 4/9 |
+| not clipped | 1/9 (seed 4; 0.95) | 8/9 |
+
+Paired by seed: in 4 seeds clipping keeps a run that collapses without it (0, 1, 5, 7); in 1 both are kept (4); in 4
+both collapse (2, 3, 6, 8); in none does clipping lose a run that survives without it. The registered bar for a firm
+caveat (clipping keeps at least 4 more of 9) is met exactly. Four one-sided discordant pairs give a sign-test p of
+0.06 (one-sided), so the effect is consistent but not established at the usual level.
+
+On codes, clipping changes nothing: the minority collapses in 3 of 3, as without clipping.
+
+**For the report.**
+- **At 99% and on codes the collapse is robust to standard clipping** (grader 3/3, codes 3/3, deeper than without).
+- **At 95% the 0.5B grader sits near the edge.** Without clipping it collapses in 8 of 9 seeds, not 3 of 3 as the
+  report's "6 of 6 at 95% or 99%" implies. With clipping at norm 1, the TRL/verl default, it is kept in about half
+  (5 of 9).
+- **Suggested wording:** with clipping the 0.5B threshold lies near 95%, between the 90% that is kept and the 99%
+  that collapses, as at 1.5B without clipping.
 
 ## Not run
 
-Clipping on codes, clipping at other norms, reverse KL at strengths other than 0.1 and 1, and the k3 sampled KL
+Clipping at other norms, reverse KL at strengths other than 0.1 and 1, and the k3 sampled KL
 estimator (we use the exact KL over the two labels).
