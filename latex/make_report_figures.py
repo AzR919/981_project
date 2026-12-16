@@ -48,7 +48,7 @@ def sharing():
     base = ANALYSIS / "base" / "tables"
     binned = pd.read_csv(base / "h2_binned_ratio.csv")
     first = pd.read_csv(base / "h2_first_order_runs.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.2), gridspec_kw={"wspace": 0.45})
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 1.8), gridspec_kw={"wspace": 0.45})
 
     ax = axes[0]
     for lv in ("tab", "m64"):
@@ -68,7 +68,7 @@ def sharing():
     for bar, s in zip(bars, shares):
         ax.text(bar.get_x() + bar.get_width() / 2, s + 2, f"{s:.0f}%", ha="center")
     ax.set_xticks(range(3), [LEVEL_NAMES[lv] for lv in levels])
-    ax.set(ylim=(0, 112), ylabel="change from other prompts (%)", title="(b) share from other prompts")
+    ax.set(ylim=(0, 112), ylabel="from other prompts (%)", title="(b) share from other prompts")
     save(fig, "sharing")
 
 
@@ -83,7 +83,7 @@ def odds_two_prompt():
     """Sec. 4.1-4.2: the odds law against step-0 runs, and the two-prompt phase diagram."""
     odds = pd.read_csv(ANALYSIS / "theory" / "odds_law_runs.csv")
     phase = pd.read_csv(ANALYSIS / "theory" / "minimal_example" / "phase.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.4), gridspec_kw={"wspace": 0.42, "width_ratios": [1, 1.25]})
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.05), gridspec_kw={"wspace": 0.42, "width_ratios": [1, 1.25]})
 
     ax = axes[0]
     # The realized majority share of each task (share_a), not the grid value m.
@@ -117,7 +117,7 @@ def collapse():
     """Sec. 4.3-4.4: absorption against m on fresh tasks (A1), and the condition at full size (T30)."""
     a1 = pd.read_csv(ANALYSIS / "v3o" / "a1_cells.csv")
     t30 = pd.read_csv(ANALYSIS / "v3r" / "t30_cells.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.3), gridspec_kw={"wspace": 0.35})
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.0), gridspec_kw={"wspace": 0.35})
 
     ax = axes[0]
     ms = [1 / 3, 0.5, 0.7, 0.9]
@@ -166,23 +166,23 @@ def levers():
                 ("fixed-forward", "forward KL", "#4C72B0", "o"),
                 ("reset-reverse", "resets, reverse KL", "#DD8452", "s"),
                 ("reset-forward", "resets, forward KL", "#8172B3", "s"), ("passk", "pass@$k$", "#55A868", "^")]
-    fig, ax = plt.subplots(figsize=(4.2, 2.6))
+    fig, ax = plt.subplots(figsize=(3.4, 2.3))
     ax.add_patch(plt.Rectangle((0.9, 0.9), 0.15, 0.15, color="#55A868", alpha=0.18, lw=0))
     ax.text(0.91, 0.915, "goal", fontsize=7)
     for prefix, name, color, marker in families:
         d = df[df.arm.str.startswith(prefix) & ~df.arm.str.contains("mean")]
         ax.scatter(d.mino, d.maj, color=color, marker=marker, s=14, label=name, alpha=0.85, lw=0)
     for arm, text, off in [("fixed-reverse β=1", "reverse KL $\\beta=1$", (4, -3)),
-                           ("passk k=8", "pass@8", (4, -3)), ("passk k=2", "pass@2", (-26, -8)),
+                           ("passk k=8", "pass@8", (5, 2)), ("passk k=2", "pass@2", (-26, -8)),
                            ("reset-reverse β=1 N=5000", "resets, $N \\geq 1000$", (-40, 6))]:
         r = df[df.arm == arm].iloc[0]
         ax.annotate(text, (r.mino, r.maj), textcoords="offset points", xytext=off, fontsize=6.5)
     n_dead = int((df.mino < 1e-3).sum())
-    ax.annotate(f"{n_dead} of {len(df)} arms: minority $<10^{{-3}}$", (0.0, 1.0), xytext=(0.05, 0.6),
+    ax.annotate(f"{n_dead} of {len(df)} arms: minority $<10^{{-3}}$", (0.0, 1.0), xytext=(0.02, 0.5),
                 fontsize=6.5, arrowprops=dict(arrowstyle="->", lw=0.6))
     ax.set(xlim=(-0.03, 1.05), ylim=(0.4, 1.04), xlabel="final minority success",
            ylabel="final majority success")
-    ax.legend(loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=7, handletextpad=0.2, borderaxespad=0)
+    ax.legend(loc="lower right", fontsize=6.5, handletextpad=0.2, borderaxespad=0.3, frameon=False)
     save(fig, "levers")
 
 
