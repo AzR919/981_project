@@ -777,19 +777,100 @@ or weakens the majority's push once the majority is learned.
 % =====================================================================
 \section{Beyond the toy, and limitations}
 \label{sec:beyond}
-% ~0.5-1 page
-\todo{one-paragraph LLM check; limitations}
-% - N1: Qwen 0.5B on confusable invented-word codes collapses 54/54;
-%   SFT keeps the minority; fitted c = 1.00-1.06. N2: levers carry over.
-%   Source: analysis/llm/N1_SUMMARY.md, N2_SUMMARY.md. Rest -> App. D.
-% - What we do not claim (docs/main_results.md S9). Mechanism is known
-%   in other forms (Schaul et al. 2019; Razin et al. 2024).
+% Sources: analysis/llm/N1_SUMMARY.md, N2_SUMMARY.md, C1_C5_SUMMARY.md,
+% C2_SUMMARY.md; docs/main_results.md S7, S9, S10. Later LLM suites
+% (N3-N6, 1.5B, optimisers, revival) are on branch vermillion -> App. D.
+
+\paragraph{A check in a real model.}
+Everything above is a synthetic task. To see whether the collapse
+needs anything that a language model lacks, we built the closest LLM
+analogue of it. Each prompt is a code of invented words, and the model
+must answer with one of two invented label words; one label is correct
+for a share $m$ of the codes. The policy is the next-token distribution
+of Qwen2.5-0.5B-Instruct \citep{qwen2025qwen25} over the two labels, so
+success is exact, as in the toy. We trained all weights for 1,000 steps
+with sampled GRPO ($G = 8$; AdamW and SGD) and with the exact update,
+over 3 seeds, and measured on held-out codes. At $m \ge 0.8$ the
+minority fell below $10^{-3}$ by step 25 and stayed there in 54 of 54
+GRPO and exact-update runs, on training and held-out codes alike.
+Supervised training on the same labels dipped early and then learned
+the minority to 0.91--1.00. The odds law carried over with nothing
+fitted: the classes' gradients were almost exactly opposed
+(cosine $\approx -0.98$), and the measured $c = 1.00$--$1.06$ matched
+the value $K - 1 = 1$ for features that carry no class information.
+As in the toy, absorption needed more imbalance than the first step:
+it started at $m = 0.6$ and was certain from $m = 0.7$. The levers also
+carried over. Forward KL kept the minority from being absorbed at every
+strength we tried, weak reverse KL did not, pass@4 kept it at 0.92--0.98 at a cost
+in speed, and resets every 250 steps ended with both classes at 1.00.
+\Cref{app:llm} reports further LLM tasks (skewed multiple choice and a
+yes/no grader), a 1.5B model, six optimisers, and what revives a
+collapse once it has happened.
+
+\paragraph{Where it did not happen.}
+On free-form GSM8K problems \citep{cobbe2021gsm8k}, GRPO lost none of
+1,000 training problems, in Qwen2.5-0.5B and in Llama 3.2 1B
+\citep{meta2024llama32}. With the problems grouped by which of two
+solution procedures they need, the minority procedure improved
+($+0.36$ to $+0.41$) instead of declining. Our reading is that these
+classes are neither confusable nor in competition: the base model
+already tells the procedures apart, and they share most of their
+steps, which should make the net interaction positive
+(\cref{sec:condition}). We did not test this reading directly.
+
+\paragraph{Limitations.}
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{One stylised task.} The theory is exact for the
+    expected-update flow of a softmax-linear policy, and the odds law
+    for its first step from the uniform start. How deep a fall goes at
+    full size, and the share at which absorption sets in, are measured
+    but not derived.
+  \item \textbf{The mechanism is not new.} Interference through shared
+    parameters \citep{schaul2019ray} and vanishing softmax gradients
+    \citep{razin2024vanishing} explain the collapse. Our contribution is
+    the exact account under GRPO and the controlled tests.
+  \item \textbf{Limited LLM evidence.} Every LLM collapse we found is a
+    short-answer task where one label can win the majority's reward,
+    with no generated reasoning, in one 0.5B model, mostly with 3 seeds.
+    We impose the skew. We say nothing about chain-of-thought RL.
+  \item \textbf{Statistics.} The main collapse result (A1), three lever
+    results (A2, A3, A5) and the condition test are confirmatory;
+    everything else is exploratory, and the two-prompt model was built
+    with its numbers in view.
+\end{itemize}
 
 
 % =====================================================================
 \section{Conclusion}
 \label{sec:conclusion}
-\todo{conclusion}
+
+We asked whether the per-prompt guarantee of GRPO, that a prompt's own
+update can only raise its success, survives when prompts share
+parameters. It does not. With sharing, most of a prompt's change comes
+from other prompts; prompts with the same correct answer help each
+other and prompts with different answers hurt each other. A majority
+class can then push a correct minority class to near-zero success, a
+loss that supervised training on the same labels does not suffer. The
+total objective still rises, so the loss is invisible to it.
+
+The account is exact where we could make it so. The odds law gives the
+share at which the minority starts to fall, the two-prompt model shows
+when the fall lasts ($\gamma > \alpha/\beta$), and the non-negative
+interaction condition says when no prompt can fall at all. The
+standard levers act in the ways this account predicts. Those that keep
+a pull on the minority at low success, or weaken the majority's push
+once it is learned, protect it, but each has a cost and a failure case,
+and none passes our single yardstick in the standard setting. The same
+collapse appears in a 0.5B language model on short answers that one
+label can win, and not on GSM8K.
+
+Three questions remain open. The share at which absorption actually
+sets in, as opposed to the first fall, has no formula. Our explanation
+of why GSM8K is protected, that answers sharing most of their tokens
+interact positively, is untested. And for free-form tasks there are no
+answer classes to group by; grouping prompts by the sign of the kernel
+$\kappa$ itself is a natural next step toward detecting a minority at
+risk before it is lost.
 
 
 % ---------------------------------------------------------------------
