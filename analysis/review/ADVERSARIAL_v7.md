@@ -5,7 +5,7 @@
 **Method:** three read-only Opus reviewers, with nothing run on a GPU. Each recomputed the cited numbers from the
 raw files and then attacked the reading. The check scripts are in `analysis/review/v7/`.
 
-**Status:** section A is complete; B and C are pending.
+**Status:** complete (sections A, B and C and the cross-cutting conclusions).
 
 ## A. Multiple choice (N4) and its re-analysis (K7)
 

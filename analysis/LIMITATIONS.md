@@ -11,9 +11,10 @@ of 2026-12-14; section 5 keeps the draft of 2026-12-09.
    label tokens, with no generated reasoning. The one task where the model writes reasoning before answering (GSM8K,
    two procedures) did not collapse; the majority helped the minority. We cannot say anything about chain-of-thought
    RL. Closing it: a grader that reasons before its Yes/No.
-2. **One small model.** All LLM collapse results are Qwen2.5-0.5B-Instruct. Our knowledge-dose result suggests that
-   models which already know more are better protected, so the effect may shrink with scale. Closing it: the core
-   cells at 1.5B and 7B, and a second model family.
+2. **Small models.** Almost all LLM collapse results are Qwen2.5-0.5B-Instruct. Our knowledge-dose result suggests
+   that models which already know more are better protected, and suite B (2026-12-15, `analysis/llm/BIG_SUMMARY.md`)
+   agrees: at Qwen2.5-1.5B the 95% grader is protected 3/3 and only the 99% grader collapses 3/3. Closing it: the
+   core cells at 7B, and a second model family.
 3. **The skew is imposed.** We set the 80-99% imbalances. We did not find one in an existing dataset or training
    run. The grader is the closest natural case: most of a weak model's solutions are wrong.
 4. **Thin statistics.** Most LLM cells have 3 seeds. Continuous results are reported as per-seed values or ranges,

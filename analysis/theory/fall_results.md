@@ -3,7 +3,7 @@
 **Read this as in-sample.** The model (`analysis/theory/fall.md`, code `experiments/fall_ode.py` at `afef9a4`) was
 written by an agent who had read the summaries of v3e, v3g, v3j, v3k and v3l. The comparison below is therefore a fit
 check, not evidence, whatever the result (`PREREG_fall_heldout.md`, `review` `5275c11`). The test that counts is
-the held-out one on v3o (part 2, below, once run).
+the held-out one on v3o (part 2, below).
 
 Order of events:
 - Predictions for all 6,980 runs were computed on 11-24 from each run's configuration and starting success alone,

@@ -1,5 +1,7 @@
 # Final report: outline
 
+> **Superseded (2026-12-15):** the report itself is now `report/ankush.md` and `report/appendix.md` on `main`. This outline is kept as the 2026-11-29 record; its statements (for example "Two small LLMs show no collapse" and the pending A1–A5 items) predate N1–N6 and v3o.
+
 Written 2026-11-29 as a support document for writing the final report. It does not replace any write-up: every
 number below is quoted from the file named next to it, and `analysis/FINAL_RESULTS.md` is the index of truth.
 

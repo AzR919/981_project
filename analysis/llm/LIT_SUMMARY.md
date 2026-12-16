@@ -81,7 +81,7 @@ statements:
 
 ## Caveats
 
-- One 0.5B model; suite B (1.5B grader) is in progress.
+- One 0.5B model. Suite B (1.5B grader, `BIG_SUMMARY.md`) has since finished: at 1.5B the 95% grader is protected 3/3 and the 99% grader collapses 3/3, so the collapse point moves from 95% to 99%.
 - 3 seeds for L2 and the grader parts of L1 and L5.
 - The grader runs keep one pool of 1,000 GSM8K solutions.
 - L4.3 cannot separate speeds at an evaluation interval of 25 steps.

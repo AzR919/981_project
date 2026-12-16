@@ -1,5 +1,7 @@
 # TODO
 
+> **Historical checklist (last updated 2026-11-24).** It no longer tracks the project: for what was run see `docs/EXPERIMENTS.md` (its "Still to do" section lists the open items), and for the claims `analysis/FINAL_RESULTS.md` and `analysis/LIMITATIONS.md`.
+
 What the project still needs, from now to the final report.
 The plan follows `docs/project_guide.html`; this file is the checklist version of it.
 Items marked **Decide** need a team decision. Where there is a suggestion, it is only a starting point.
