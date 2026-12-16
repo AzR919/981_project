@@ -2,7 +2,8 @@
 Scores Q1-Q3 against the forward-KL runs of suites P and R/D and suite L's GRPO, all with the same settings.
 Definitions: collapsed = held-out balanced accuracy <= 0.55 at step 600, protected >= 0.6, revived = held-out "Yes"
 >= 0.5 at step 600.
-usage: python llm/analyze_q.py ~/rlvr-data/q ~/rlvr-data/prev ~/rlvr-data/rd ~/rlvr-data/lit > analysis/llm/q.md"""
+Addendum 1 (PREREG_Q_addendum1.md, Q4) is scored at the end when its runs are present (pass ~/rlvr-data/qx too).
+usage: python llm/analyze_q.py ~/rlvr-data/q ~/rlvr-data/qx ~/rlvr-data/prev ~/rlvr-data/rd ~/rlvr-data/lit > analysis/llm/q.md"""
 import glob
 import gzip
 import json
@@ -13,7 +14,9 @@ GCOL, GPROT, REV = 0.55, 0.6, 0.5
 R = {}
 for d in sys.argv[1:] or ["~/rlvr-data/q", "~/rlvr-data/prev", "~/rlvr-data/rd", "~/rlvr-data/lit"]:
     base = os.path.expanduser(d)                 # <batch>_NN/<host>/ or <host>/ (rd)
-    for f in glob.glob(os.path.join(base, "*", "*", "ver_*.json.gz")) + glob.glob(os.path.join(base, "*", "ver_*.json.gz")):
+    for f in glob.glob(os.path.join(base, "*", "*", "*.json.gz")) + glob.glob(os.path.join(base, "*", "*.json.gz")):
+        if not os.path.basename(f).startswith(("ver_", "high_m0.95_grpo_adam1e-06_")):
+            continue
         r = json.load(gzip.open(f, "rt"))
         if r["log"] and r["log"][-1]["step"] >= r["config"].get("steps", 0):
             R[r["name"]] = r                     # finished runs only; repeats of one name are identical settings
@@ -114,3 +117,41 @@ for i, (rs, kind) in score.items():
         n_fail += not holds
     print(f"| {i} | {PRED[i]} | {res} | {verdict} |")
 print(f"\n{n_hold} hold, {n_fail} fail, {n_pend} pending, of {len(score)}.")
+
+# Addendum 1 (Q4): more seeds for clipping on the grader, and clipping on codes
+Q4 = {s: (R.get(f"ver_m0.95_grpo_adam1e-06_ref_clip1_T600_s{s}"), R.get(f"ver_m0.95_grpo_adam1e-06_ref_T600_s{s}"))
+      for s in range(9)}
+if any(c for c, _ in Q4.values() if c is not None and int(c["name"][-1]) >= 3):
+    print("\n## Addendum 1 (Q4): grader 95%, seeds 0-8, with and without clipping\n")
+    print("| Seed | clipped: \"Yes\" end, balanced acc. | not clipped: \"Yes\" end, balanced acc. |")
+    print("|---|---|---|")
+    for s, (c, u) in Q4.items():
+        cc = f"{fmt(yes(c))}, {bal(c):.2f}" if c else "—"
+        uu = f"{fmt(yes(u))}, {bal(u):.2f}" if u else "—"
+        print(f"| {s} | {cc} | {uu} |")
+    kept = lambda rs: sum(bal(r) >= GPROT for r in rs)
+    new_c = [c for s, (c, _) in Q4.items() if s >= 3 and c]
+    new_u = [u for s, (_, u) in Q4.items() if s >= 3 and u]
+    all_c = [c for c, _ in Q4.values() if c]
+    all_u = [u for _, u in Q4.values() if u]
+    print(f"\nKept (balanced accuracy >= 0.6): clipped {kept(all_c)}/{len(all_c)}, not clipped {kept(all_u)}/{len(all_u)} "
+          f"over seeds 0-8.")
+    codes = [(R.get(f"high_m0.95_grpo_adam1e-06_clip1_s{s}"), R.get(f"high_m0.95_grpo_adam1e-06_s{s}")) for s in range(3)]
+    print("\n| Codes 95%, seed | clipped: minority end (lowest, step) | not clipped (suite L): minority end |")
+    print("|---|---|---|")
+    for s, (c, u) in enumerate(codes):
+        cc = f"{fmt(yes(c))} ({fmt(low(c)[0])}, {low(c)[1]})" if c else "—"
+        print(f"| {s} | {cc} | {fmt(yes(u)) if u else '—'} |")
+    cod = [c for c, _ in codes if c]
+    res = [("Q4a", "clipped, seeds 3-8: kept ≥ 3/6", f"{kept(new_c)}/{len(new_c)} kept", len(new_c) == 6, kept(new_c) >= 3),
+           ("Q4b", "not clipped, seeds 3-8: collapsed ≥ 5/6", f"{sum(bal(u) <= GCOL for u in new_u)}/{len(new_u)} collapsed",
+            len(new_u) == 6, sum(bal(u) <= GCOL for u in new_u) >= 5),
+           ("Q4c", "codes clipped: collapsed ≥ 2/3", f"{sum(yes(c) < 0.01 for c in cod)}/{len(cod)} collapsed",
+            len(cod) == 3, sum(yes(c) < 0.01 for c in cod) >= 2)]
+    print("\n| Id | Prediction | Result | Verdict |")
+    print("|---|---|---|---|")
+    for i, pr, r_, done, h in res:
+        print(f"| {i} | {pr} | {r_}{'' if done else ' (incomplete: runs missing)'} | "
+              f"{('holds' if h else 'fails') if done else 'pending'} |")
+    print(f"\nAddendum: {sum(d and h for *_, d, h in res)} hold, {sum(d and not h for *_, d, h in res)} fail, "
+          f"{sum(not d for *_, d, h in res)} pending, of 3.")
