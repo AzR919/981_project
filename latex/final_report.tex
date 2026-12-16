@@ -42,7 +42,7 @@
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage[capitalize,noabbrev]{cleveref} % must load after hyperref
 
-\graphicspath{{../figures/out/}}
+\graphicspath{{figures/}}  % made by make_report_figures.py
 
 % Theorem environments
 \newtheorem{theorem}{Theorem}
@@ -195,7 +195,7 @@ prevents it.
 
 
 % =====================================================================
-\section{Setup and prior results as special cases}
+\section{Setup and related work}
 \label{sec:setup}
 % ~1 page. Sources: analysis/base/FINDINGS.md (tabular check),
 % docs/milestone_feedback.md (grid), report/latex/report.tex Table 2
@@ -237,8 +237,10 @@ $\Theta \in \R^{K\times d}$, or the same with a small MLP in place of
 $\psi$. One-hot features give a \emph{tabular} policy, where no two
 prompts share a parameter; Gaussian features with correlation $\rho$
 and the MLP share them to a growing degree. Because $K$ is small,
-$p_x$ and $\nabla_\theta p_x$ are computed exactly.
-\Cref{app:setup} gives every setting.
+$p_x$ and $\nabla_\theta p_x$ are computed exactly. Training then uses
+either sampled GRPO updates or the exact expected update
+\eqref{eq:identity}, and we say which. \Cref{app:setup} gives every
+setting.
 
 \paragraph{GRPO and the advantage gap.}
 For each prompt, GRPO samples $G$ responses with rewards
@@ -293,7 +295,8 @@ $x \ne x'$, and $\dot p_x \ge 0$ for every prompt at all times.
 
 \noindent
 The proof is one line: the gradients of different prompts live on
-disjoint coordinates, so the second sum in \eqref{eq:decomp} vanishes.
+disjoint coordinates, so the second sum in \eqref{eq:decomp} vanishes
+(\cref{app:decomp} derives \eqref{eq:decomp} and the proposition).
 In 2,268 tabular runs, no prompt's success ever decreased.
 
 \subsection{Prior work as special cases}
@@ -331,15 +334,94 @@ include interaction, and we discuss them in \cref{sec:sharing}.
 % =====================================================================
 \section{Sharing breaks the per-prompt guarantee}
 \label{sec:sharing}
-% ~1 page
-\todo{decomposition, measurement, ascent identity}
-% - dp_y/dt = sum_x pi_x W(p_x) kappa(y,x), kappa = <grad p_x, grad p_x'>.
-% - Measured: 93-97% of a prompt's movement comes from other prompts.
-%   Fig: h2_sharing.png (figures/out). Source: docs/main_results.md S2.
-% - Ascent identity: sum_x pi_x W dp_x = |theta_dot|^2 >= 0, so the
-%   total still goes up; individual prompts need not.
-% - At the uniform start the label factor is (delta - 1/K) k(y,x):
-%   same-answer prompts help, different-answer prompts hurt.
+% Sources: analysis/base/FINDINGS.md (H2 first-order check, cross_share
+% medians 0.932 linear, 0.966 MLP; R^2 ~ 0.999). Figure: sharing.pdf.
+
+The per-prompt guarantee, and results built on it such as success
+amplification, cover only the first term of \eqref{eq:decomp}. Once
+prompts share parameters the second term is in general nonzero, and it
+can be negative unless the data rule it out (\cref{sec:condition}).
+This section measures how large it is, shows which prompts help and
+which hurt, and states what survives.
+
+\paragraph{Most of a prompt's change comes from other prompts.}
+We measure the two terms along a ladder of sharing on the same task:
+tabular, linear with Gaussian features, and an MLP with two hidden
+layers of width 64. Because the gradients are exact, both terms can be
+computed directly: the first-order change of prompt $x$ after one step
+is $d_x = \eta \langle \nabla_\theta p_x, \dot\theta \rangle$, and
+$\mathrm{own}_x$ is its own-update part. To check that this prediction
+describes real GRPO and not only the expected update, we also take one
+sampled GRPO step from the same $\theta$ many times and average the
+measured change. The exact prediction explains it at every level
+($R^2 \approx 0.999$). The share coming from other prompts,
+$\sum_x |d_x - \mathrm{own}_x| / \sum_x |d_x|$, is 0 for the tabular
+policy, 93\% for the linear policy and 97\% for the MLP
+(\cref{fig:sharing}b). One consequence is that the advantage rule no
+longer sets how fast a prompt moves. In the tabular policy each
+prompt's change under GRPO, relative to the mean rule, is exactly the
+ratio of their $W_G$; in the MLP it is not (\cref{fig:sharing}a).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{sharing}
+  \caption{Sharing takes over the per-prompt dynamics.
+  (a)~Each prompt's one-step change under GRPO divided by its change
+  under the mean rule, against the ratio predicted from the prompt's own
+  $W_G$ (binned by $p$). Tabular prompts lie on the line; MLP prompts do
+  not. (b)~Share of the first-order change that comes from other
+  prompts (median over 69 runs per level).}
+  \label{fig:sharing}
+\end{figure}
+
+\paragraph{Same-class prompts help, different-class prompts hurt.}
+For the linear softmax policy the kernel has a closed form. The gradient
+of a prompt's success is $\nabla_\Theta p_x = p_x\,(e_{c(x)} -
+\pi_x)\,\psi(x)^\top$, where $\pi_x$ is the vector of answer
+probabilities, so
+\begin{equation}
+  \kappa(x,x') = p_x\, p_{x'}\,
+  \big\langle e_{c(x)} - \pi_x,\; e_{c(x')} - \pi_{x'} \big\rangle\,
+  \big\langle \psi(x), \psi(x') \big\rangle
+  \qquad \text{(\cref{app:kernel})}.
+  \label{eq:kernel}
+\end{equation}
+At the uniform start, $\pi_x = \1/K$ and the middle factor equals
+$\1[c(x) = c(x')] - 1/K$. The kernel therefore factors into a
+\emph{label} part and a \emph{feature} part: when features are
+positively correlated, a prompt is pushed up by prompts of its own
+class and pushed down by prompts of every other class, in proportion to
+how similar their features are. Each prompt's change is then a contest
+between its own class and the others, and the shares in
+\eqref{eq:decomp} decide who wins. \Cref{sec:collapse} builds on this.
+Away from the uniform start, and for the MLP, the factorisation is not
+exact, so there we measure instead of computing.
+
+\paragraph{The total still rises.}
+Weighting each prompt's change by its own share and advantage gap gives
+\begin{equation}
+  \sum_x q_x W(p_x)\, \dot p_x
+  = \Big\langle \sum_x q_x W(p_x) \nabla_\theta p_x,\; \dot\theta \Big\rangle
+  = \norm{\dot\theta}^2 \ge 0
+  \qquad \text{(\cref{app:ascent})}.
+  \label{eq:ascent}
+\end{equation}
+So GRPO still ascends its surrogate objective $\sum_x q_x F(p_x)$ with
+$F' = W$ \citep{davis2025objective}: this weighted total never
+falls. The guarantee fails one prompt at a time. Any prompt whose
+success falls is paid for by gains elsewhere, and
+\eqref{eq:ascent} says nothing about which prompts pay.
+
+\paragraph{Relation to prior work.}
+The kernel $\kappa$ is the interference kernel of
+\citet{barakat2026prompt}, who use it to show that one pass@$k$ step
+can lower pass@1 when prompts interfere. \citet{schaul2019ray} show in
+a contextual bandit with shared parameters that interference between
+contexts creates plateaus and winner-take-all dynamics. The
+decomposition is therefore not new. What we add is its measured size
+along a ladder of sharing, the label--feature factorisation
+\eqref{eq:kernel} under GRPO, and, in the next section, whole training
+trajectories under a controlled class imbalance.
 
 
 % =====================================================================
@@ -422,8 +504,76 @@ include interaction, and we discuss them in \cref{sec:sharing}.
 
 \section{Proofs}
 \label{app:proofs}
-\todo{identity; decomposition; ascent identity; odds law; two-prompt
-regimes; non-negative interaction condition}
+\todo{odds law; two-prompt regimes; non-negative interaction condition}
+
+We do not re-derive the identity \eqref{eq:identity}; see
+\citet{davis2025objective}. Throughout, training follows the expected
+update
+$\dot\theta = \sum_{x'} q_{x'} W(p_{x'}) \nabla_\theta p_{x'}$.
+
+\subsection{The decomposition \texorpdfstring{\eqref{eq:decomp}}{(2)}}
+\label{app:decomp}
+By the chain rule, $\dot p_x = \langle \nabla_\theta p_x, \dot\theta
+\rangle$. Substituting $\dot\theta$,
+\[
+  \dot p_x
+  = \sum_{x'} q_{x'} W(p_{x'}) \langle \nabla_\theta p_x,
+    \nabla_\theta p_{x'} \rangle
+  = q_x W(p_x) \norm{\nabla_\theta p_x}^2
+    + \sum_{x' \ne x} q_{x'} W(p_{x'})\, \kappa(x,x'),
+\]
+where the $x' = x$ term is taken out of the sum. Since $q_x \ge 0$ and
+$W \ge 0$, the first term is non-negative. For a tabular policy each
+prompt has its own parameters, so $\nabla_\theta p_x$ and
+$\nabla_\theta p_{x'}$ are supported on disjoint coordinates and
+$\kappa(x,x') = 0$ for $x \ne x'$, which proves
+\cref{prop:tabular}.
+
+\subsection{The kernel of the linear softmax policy \texorpdfstring{\eqref{eq:kernel}}{(3)}}
+\label{app:kernel}
+Let $z = \Theta\psi(x) \in \R^K$ and $\pi_x = \mathrm{softmax}(z)$. In
+the main task each correct set is a single token, so
+$p_x = \pi_x(c(x))$. The softmax derivative is
+$\partial \pi_x(c) / \partial z = \pi_x(c)\,(e_c - \pi_x)$, and
+$\partial z / \partial \Theta$ maps a vector $u$ to $u\,\psi(x)^\top$.
+Hence
+\[
+  \nabla_\Theta p_x = p_x\,(e_{c(x)} - \pi_x)\,\psi(x)^\top .
+\]
+For rank-one matrices the Frobenius inner product factors,
+$\langle u\psi^\top, u'\psi'^\top \rangle = \langle u, u' \rangle
+\langle \psi, \psi' \rangle$, which gives \eqref{eq:kernel}. At the
+uniform start $\pi_x = \1/K$ and $p_x = 1/K$ for every prompt, and
+\[
+  \Big\langle e_c - \tfrac{1}{K}\1,\; e_{c'} - \tfrac{1}{K}\1 \Big\rangle
+  = \1[c = c'] - \tfrac{2}{K} + \tfrac{1}{K}
+  = \1[c = c'] - \tfrac{1}{K},
+\]
+so
+\[
+  \kappa(x,x') = \frac{1}{K^2}\Big(\1[c(x) = c(x')] - \frac{1}{K}\Big)
+  \langle \psi(x), \psi(x') \rangle .
+\]
+The label factor is $1 - 1/K > 0$ for two prompts of the same class and
+$-1/K < 0$ for prompts of different classes. When
+$\langle \psi(x), \psi(x') \rangle > 0$, the first help each other and
+the second hurt each other.
+
+\subsection{The ascent identity \texorpdfstring{\eqref{eq:ascent}}{(4)}}
+\label{app:ascent}
+Using $\dot p_x = \langle \nabla_\theta p_x, \dot\theta \rangle$ and
+linearity of the inner product,
+\[
+  \sum_x q_x W(p_x)\, \dot p_x
+  = \Big\langle \sum_x q_x W(p_x) \nabla_\theta p_x,\; \dot\theta
+    \Big\rangle
+  = \langle \dot\theta, \dot\theta \rangle
+  = \norm{\dot\theta}^2 \ge 0 .
+\]
+If $F$ is any function with $F' = W$, then
+$\frac{d}{dt} \sum_x q_x F(p_x) = \sum_x q_x W(p_x)\, \dot p_x \ge 0$,
+so the surrogate $\sum_x q_x F(p_x)$ never decreases along the flow.
+Nothing in the identity bounds an individual $\dot p_x$ from below.
 
 \section{Experimental setup and full tables}
 \label{app:setup}
