@@ -98,9 +98,26 @@
 
 % ---------------------------------------------------------------------
 \begin{abstract}
-\todo{abstract}
 % Question -> one-line answer -> the condition for collapse ->
 % what prevents it -> one sentence on the LLM check.
+Analyses of GRPO show that a prompt's own expected update can only
+raise its success, but they assume prompts do not interact. We test
+whether this per-prompt guarantee survives shared parameters, in a
+synthetic task where success probabilities and their gradients are
+exact. It does not: with sharing, 93--97\% of a prompt's change comes
+from other prompts, prompts with the same correct answer help each
+other and prompts with different answers hurt each other, and a
+majority answer class can push a correct minority class to near-zero
+success while supervised training on the same labels loses nothing.
+We show this in a registered test on fresh tasks, derive the majority
+share at which the minority starts to fall, and reduce the collapse to
+a two-prompt model whose feature overlap decides whether the minority
+never falls, falls and recovers, or stays down. We prove that no prompt
+can fall when all pairwise interactions are non-negative, and confirm
+it at full size. Forward KL to the start policy, pass@$k$ rewards and reference
+resets each protect the minority in some settings, at a cost, and each
+has a failure case. The same collapse appears in a 0.5B language model
+on short-answer tasks with confusable prompts.
 \end{abstract}
 
 
