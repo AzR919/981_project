@@ -656,8 +656,10 @@ training run. For practical purposes the minority is lost.
   \centering
   \includegraphics[width=\linewidth]{collapse}
   \caption{Collapse at full size. (a)~Share of minority prompts absorbed
-  against the majority share (median over 20 fresh tasks) in the 16
-  confirmatory settings; faint lines are $\rho = 0.5$. (b)~Block
+  against the majority share in the 16 confirmatory settings (mean over
+  20 fresh tasks, each averaged over the step sizes that do not
+  overshoot at balance; \cref{app:setup}); faint lines are
+  $\rho = 0.5$. (b)~Block
   features with one shared coordinate of strength $s$ (exact update,
   20 tasks per point). At $s = 0$ the condition of
   \cref{prop:condition} holds and nothing falls.}
@@ -1089,16 +1091,252 @@ threshold $\gamma > k$ of \cref{app:tail}.
 
 \section{Experimental setup and full tables}
 \label{app:setup}
-\todo{toy environment, hyperparameters, all cells}
+% Sources: experiments/run.py (defaults), experiments/grids.py (v3_t1),
+% synthetic_rl/synthetic_task.py, synthetic_rl/policy.py,
+% analysis/v3o/FINDINGS.md and a1_cells.csv, analysis/theory/
+% minimal_example.md S6, analysis/v3h/SUMMARY.md.
+
+\paragraph{Synthetic task.}
+Unless stated otherwise, $K = 3$ answer classes, single-token answers,
+$N = 512$ training prompts and 256 test prompts, and $d = 16$ features
+(15 random and one constant). Gaussian features are independent
+standard normals. Correlated features are $\sqrt{\rho}\,c +
+\sqrt{1-\rho}\,g$ with one shared random vector $c$, so every pair of
+prompts has feature cosine about $\rho$. One-hot features give the
+tabular policy. The correct answer of a prompt is $\argmax(Wx + b)$
+for a fixed random matrix $W$; the offset $b$ is calibrated so that the
+classes have shares $m$ and $(1-m)/2$ each. The prompts and $W$ are the
+same for every $m$, so changing $m$ changes only the class shares, and
+the classes are linearly separable, so a collapsed minority is never
+one the policy could not represent.
+
+\paragraph{Policies and updates.}
+The linear policy has logits $\Theta x$ (the constant feature plays the
+role of a bias). The MLP has two ReLU layers of width 64 (256 in some
+runs). Its output layer starts at zero, so every policy starts uniform.
+Sampled GRPO uses $G = 8$ and 32 prompts per step. The exact update is
+the expected update \eqref{eq:identity} over all training prompts. In
+the confirmatory test (A1), SGD runs use step sizes $\eta \in \{0.01,
+0.03, 0.1, 0.3, 1, 3, 10, 30\}$ for $100/\eta$ steps (clipped to
+1,000--20,000), so all reach flow time about 100; Adam runs use
+$\eta \in \{10^{-4}, \dots, 3\cdot10^{-2}\}$ for 5,000 steps. Supervised
+training uses SGD with $\eta = 1$ for 2,000 steps.
+
+\paragraph{Absorption rate.}
+A prompt is absorbed when its largest success over the last 20\% of
+steps is below $10^{-3}$, among prompts that started at or above
+$10^{-2}$. In each setting, a task's rate is the share of minority
+prompts absorbed, averaged over the step sizes at which the balanced
+arm ($m = 1/3$) absorbs at most 2\% of prompts, so that a large step
+cannot cause the collapse by overshooting. \Cref{tab:a1} gives the mean
+over the 20 fresh tasks.
+
+\begin{table}[h]
+  \caption{Confirmatory test A1: share of minority prompts absorbed
+  (mean over 20 fresh tasks), and the number of tasks in which it is
+  higher at $m = 0.9$ than at balance.}
+  \label{tab:a1}
+  \centering\footnotesize
+  \begin{tabular}{@{}llllrrrrc@{}}
+    \toprule
+    Policy & $\rho$ & Optimiser & Update & $m = 1/3$ & $0.5$ & $0.7$ & $0.9$ & Tasks up \\
+    \midrule
+    linear & 0.5 & Adam & exact   & 0.000 & 0.00 & 0.09 & 0.37 & 20/20 \\
+    linear & 0.5 & Adam & sampled & 0.000 & 0.00 & 0.09 & 0.41 & 20/20 \\
+    linear & 0.5 & SGD  & exact   & 0.006 & 0.10 & 0.37 & 0.78 & 20/20 \\
+    linear & 0.5 & SGD  & sampled & 0.012 & 0.09 & 0.37 & 0.77 & 20/20 \\
+    linear & 0.9 & Adam & exact   & 0.000 & 0.33 & 0.70 & 0.77 & 20/20 \\
+    linear & 0.9 & Adam & sampled & 0.000 & 0.26 & 0.72 & 0.77 & 20/20 \\
+    linear & 0.9 & SGD  & exact   & 0.000 & 0.62 & 0.97 & 0.99 & 20/20 \\
+    linear & 0.9 & SGD  & sampled & 0.039 & 0.63 & 0.97 & 0.99 & 20/20 \\
+    MLP    & 0.5 & Adam & exact   & 0.002 & 0.12 & 0.41 & 0.70 & 20/20 \\
+    MLP    & 0.5 & Adam & sampled & 0.001 & 0.07 & 0.41 & 0.91 & 20/20 \\
+    MLP    & 0.5 & SGD  & exact   & 0.038 & 0.12 & 0.64 & 0.97 & 20/20 \\
+    MLP    & 0.5 & SGD  & sampled & 0.000 & 0.10 & 0.62 & 0.97 & 20/20 \\
+    MLP    & 0.9 & Adam & exact   & 0.009 & 0.55 & 0.80 & 0.97 & 20/20 \\
+    MLP    & 0.9 & Adam & sampled & 0.005 & 0.63 & 1.00 & 1.00 & 20/20 \\
+    MLP    & 0.9 & SGD  & exact   & 0.045 & 0.93 & 1.00 & 1.00 & 20/20 \\
+    MLP    & 0.9 & SGD  & sampled & 0.001 & 0.91 & 1.00 & 1.00 & 20/20 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What the collapse needs.}
+\Cref{tab:ladder} removes one ingredient at a time, from the full
+setting down to the two-prompt model. Only removing sharing, or making
+every interaction non-negative, removes the collapse.
+
+\begin{table}[h]
+  \caption{What can be removed and the minority still collapses.}
+  \label{tab:ladder}
+  \centering\footnotesize
+  \begin{tabular}{@{}L{6.2cm}L{1.6cm}L{4.6cm}@{}}
+    \toprule
+    Removed & Collapses? & Evidence \\
+    \midrule
+    nothing (MLP, sampled GRPO, Adam) & yes & A1 \\
+    the nonlinearity (linear policy) & yes & A1 \\
+    sampling noise (exact update) & yes & A1 \\
+    the step size (gradient flow) & yes & exact flow at full size \\
+    finite groups ($G = \infty$) & yes & two-prompt model \\
+    the standard-deviation normalisation (mean rule) & yes & full size and two-prompt model \\
+    all but two prompts, two answers, two weights & yes & \cref{sec:two-prompt} \\
+    negative interactions & no & \cref{sec:condition} (60/60) \\
+    sharing (tabular policy) & no & \cref{prop:tabular} (2,268 runs) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{A small transformer.}
+In the environment of \citet{li2026wrong}, 64 token prompts are read by
+a two-layer transformer shared by all prompts, with exact success
+probabilities over 100 possible responses. We assign each prompt one
+of $K$ correct strings, with a share of the prompts in class 1. The
+odds law holds there with slope 1.00. In a confirmatory test under
+Adam (learning rate $10^{-3}$), the minority is absorbed at a majority
+share of at least 0.875 and not at balance, in 20 of 20 fresh seeds
+(mean difference 0.89). Forward KL ($\beta = 0.3$) prevents it in all
+8 settings tried.
 
 \section{Earlier measurements of the per-prompt theory}
 \label{app:history}
-\todo{H1, H2, H4 validations; H3 and why it failed}
-% Figs: h1_identity.png, h4_fixed_points.png, h3_thresholds.png,
-% ladder.png, advantage_gap.png.
+% Sources: analysis/base/FINDINGS.md, analysis/phase_a/A1.md,
+% analysis/stretch/FINDINGS.md, analysis/review/, analysis/v3a.
+
+The project began by testing predictions of the per-prompt theory on
+the synthetic task (\cref{tab:history}). The known results reproduce,
+which checks the simulator. Our own main hypothesis, H3, was that a
+single effective step size per prompt decides whether training is
+stable. It failed, and the way it failed started the rest of this
+report: on tasks with correlated features, prompts collapsed even at
+very small steps and under the exact update, and the prompts that
+collapsed were exactly those whose correct answer was a minority
+class.
+
+\begin{table}[h]
+  \caption{The milestone's hypotheses and what happened to them.}
+  \label{tab:history}
+  \centering\footnotesize
+  \begin{tabular}{@{}L{4.6cm}L{2.2cm}L{5.6cm}@{}}
+    \toprule
+    Hypothesis & Status & Result \\
+    \midrule
+    H1: the expected update is $W_G(p)\nabla p$ at finite $G$
+      & known; reproduced
+      & 414 configurations, cosine $\ge 0.989$, error at the level of
+        sampling noise \\
+    H2: $G$ moves GRPO's objective from $p$ toward
+      $2\arcsin\sqrt p$
+      & known; reproduced (tabular)
+      & mixing share 0, 0.015, 0.22, 0.63 at $G = 2, 4, 16, 64$ (exact
+        0, 0.016, 0.23, 0.65) \\
+    H4a: KL resting points at finite $G$
+      & known; reproduced
+      & median error about $10^{-4}$ over 960 runs; two stable points
+        at $G \ge 16$ \\
+    H4b: fluctuations around the resting point scale with $\eta/\beta$
+      & refuted
+      & they scale with $\eta$ but not as $1/\beta$ \\
+    H5: the best $G$ depends on difficulty
+      & weak
+      & direction holds, many $G$ tie; with a wide step grid the best
+        $G$ is 2 almost everywhere \\
+    H3: one effective step per prompt decides stability
+      & refuted
+      & best candidate misses by up to 4.7 decades; correlated tasks
+        collapse at $\eta = 0.003$ and under the exact update \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{LLM experiments}
 \label{app:llm}
-\todo{N1-N6, 1.5B, optimizers, revival, GSM8K null result}
+% Sources: analysis/llm/N1_SUMMARY.md, N2_SUMMARY.md, C1_C5_SUMMARY.md,
+% C2_SUMMARY.md, C10_SUMMARY.md on main; N3-N6, BIG, OK, MUON, PREV,
+% RD, LIT, G summaries on branch vermillion (not yet merged).
+% docs/main_results.md S7.
+
+All LLM results are exploratory; most settings have 3 seeds. Unless
+stated, the model is Qwen2.5-0.5B-Instruct \citep{qwen2025qwen25},
+trained with GRPO ($G = 8$), AdamW at learning rate $10^{-6}$ and 64
+prompts per step, and measured on held-out prompts, where success is an
+exact probability except on GSM8K.
+
+\paragraph{Tasks.}
+\emph{Codes:} prompts are codes of invented words, answered with one of
+two (or three) invented single-token labels. \emph{Multiple choice:}
+ARC questions \citep{clark2018arc} with the correct letter skewed
+toward A. \emph{Grader:} the model reads a GSM8K problem, a reference
+answer and a sampled solution, and answers Yes or No; a share $m$ of
+the solutions is wrong, so Yes is the minority. \emph{GSM8K:}
+free-form problems, grouped by which of two procedures they need.
+
+\begin{table}[h]
+  \caption{LLM results (exploratory). ``Registered'' gives how many
+  pre-registered predictions held.}
+  \label{tab:llm}
+  \centering\footnotesize
+  \begin{tabular}{@{}L{3.0cm}L{1.9cm}L{7.5cm}@{}}
+    \toprule
+    Result & Status & Numbers \\
+    \midrule
+    GSM8K: GRPO loses no training problem; the minority procedure
+      improves
+      & refuted predictions
+      & 0 of 1,000 lost (Qwen 0.5B, Llama 1B); minority procedure
+        $+0.36$ to $+0.41$; a few held-out problems decline, and any KL
+        removes them \\
+    Codes: the minority collapses; supervised keeps it
+      & registered, 7 of 8
+      & $m \ge 0.8$: below $10^{-3}$ by step 25 in 54/54 runs;
+        supervised ends at 0.91--1.00; $c = 1.00$--$1.06$ \\
+    Codes: not step size, labels or $K$
+      & registered, 5 of 10
+      & exact update absorbs at three SGD step sizes (9/9); swapped
+        labels 3/3; $K = 3$ absorbs both minorities 9/9 \\
+    The threshold is a band
+      & registered
+      & absorbed 0/3, 0/3, 1/3, 2/3, 2/3 at $m = 0.55$--$0.8$; 11 of 82
+        falls recovered \\
+    Two parts: an early push and no recovery
+      & descriptive
+      & supervised dips to $5\cdot10^{-4}$--$6\cdot10^{-3}$ and is back
+        at 0.84--0.99 by step 100; GRPO has zero gradient on 980--991
+        of about 990 steps after the fall \\
+    Multiple choice: rewarded minority questions get stuck
+      & registered, 5 of 8
+      & held-out minority 0.60 to 0.24 at $m = 0.9$ (supervised 0.43) \\
+    Grader: the minority verdict is lost at high skew
+      & registered, 7 of 9
+      & 95\% and 99\% wrong solutions: Yes 0.85 to about $10^{-7}$;
+        supervised keeps 0.62--0.92; 90\% kept at moderate steps \\
+    1.5B grader: the threshold moves up
+      & registered, 5 of 6
+      & 90\% and 95\% protected 3/3; 99\% collapses 3/3 \\
+    Six optimisers
+      & registered, 9 of 12
+      & SGD, momentum, Adam, Adam with large $\epsilon$, Lion and Muon
+        all absorb the codes minority (72/72) \\
+    The levers carry over
+      & registered, 4 of 8
+      & forward KL protects at $\beta = 0.03$--1; reverse KL $\le 0.1$
+        absorbs 12/12; pass@4 keeps 0.92--0.98; resets every 250 steps
+        keep both classes \\
+    Revival needs a push that does not vanish at zero success
+      & registered, 9 of 12
+      & KL to the pre-RL model, a supervised dose or guided groups
+        revive 23/24; balanced batches, $G = 64$, class weights, KL to
+        the collapsed model and pass@4 revive 1/33 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Prevention is not revival.}
+Many levers prevent the collapse when used from the start. After it,
+the minority's groups all fail, every reward in the group is equal, and
+GRPO's update for those prompts is exactly zero. Only a lever whose
+push on the correct answer does not shrink with that answer's
+probability, such as KL to the pre-RL model, a supervised dose, or
+groups guided to contain a correct answer, brings it back.
 
 \end{document}
