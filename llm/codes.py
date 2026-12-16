@@ -632,6 +632,8 @@ def run_train(a):
         tags.append(f"dose{a.sft_dose:g}")
     if a.ent_coef > 0:
         tags.append(f"ent{a.ent_coef:g}")
+    if math.isfinite(a.max_grad_norm):
+        tags.append(f"clip{a.max_grad_norm:g}")
     if a.G != 8:
         tags.append(f"G{a.G}")
     if a.guided_iw:
@@ -812,7 +814,7 @@ def run_train(a):
                     loss = loss - a.sft_dose * ((tgt > 0).float() * lpc).sum() / len(mbatch)
                 loss.backward()
                 loss_total += loss.item()
-            gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
+            gn = float(torch.nn.utils.clip_grad_norm_(params, a.max_grad_norm))
             if not math.isfinite(gn):
                 print(name, "non-finite gradient at step", step, flush=True)
                 opt.zero_grad(set_to_none=True)
@@ -859,7 +861,7 @@ def run_train(a):
                 loss.backward()
                 loss_total += loss.item()
             loss = torch.tensor(loss_total)
-            gn = float(torch.nn.utils.clip_grad_norm_(params, float("inf")))
+            gn = float(torch.nn.utils.clip_grad_norm_(params, a.max_grad_norm))
             if not math.isfinite(gn):
                 print(name, "non-finite gradient at step", step, flush=True)
                 opt.zero_grad(set_to_none=True)
@@ -1058,6 +1060,9 @@ def make_parser():
     p.add_argument("--swap-labels", action="store_true", help="reverse the label-to-class assignment")
     p.add_argument("--header-rev", action="store_true", help="list the labels in reverse order in the prompt")
     p.add_argument("--adam-eps", type=float, default=1e-8)
+    p.add_argument("--max-grad-norm", type=float, default=float("inf"),
+                   help="clip the global gradient norm to this before each optimiser step (inf = no clipping); "
+                        "the logged grad_norm is the norm before clipping")
     p.add_argument("--dense", default=None, help="lo:hi, also evaluate at every step in this range")
     p.add_argument("--opt", default="adam", choices=["adam", "adam8bit", "sgd", "sgdm", "lion", "muon"])
     p.add_argument("--lr", type=float, default=1e-5)
