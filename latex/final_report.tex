@@ -742,16 +742,17 @@ lever results and the condition test are confirmatory.
 \section{Conclusion and future work}
 \label{sec:conclusion}
 
-The per-prompt guarantee of GRPO does not survive shared parameters:
-a majority answer class can push a correct minority to near-zero
-success, a loss that supervised training does not suffer and that the
-rising total objective hides. The odds law says when the minority starts to fall,
-the two-prompt model when the fall lasts ($\gamma > \alpha/\beta$), and
-the non-negative interaction condition when no prompt can fall at all.
-Levers that keep a pull on the minority at low success, or weaken the
-learned majority's push, protect it at a cost, but none passes our
-yardstick everywhere. The same collapse appears in a 0.5B language
-model on short answers that one label can win, and not on GSM8K.
+GRPO's per-prompt guarantee does not survive shared parameters: a
+majority answer class can push a correct minority to near-zero success.
+Supervised training does not suffer this loss, and the rising total
+objective hides it. Three results describe when it happens: the odds law gives the share at
+which the minority starts to fall, the two-prompt model says when the
+fall lasts ($\gamma > \alpha/\beta$), and the non-negative interaction
+condition says when no prompt can fall at all. Some levers protect the
+minority at a cost, either by keeping a pull on it when its success is
+low or by weakening the majority's push, but none passes our yardstick
+everywhere. The same collapse appears in a 0.5B language model on short
+answers that a single label can win, but not on GSM8K.
 
 \paragraph{Short-term work.} Three gaps could be closed within a
 month: test our reading of GSM8K directly by measuring $\kappa$
