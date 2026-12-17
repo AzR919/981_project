@@ -18,7 +18,7 @@ from common import OUT, ROOT, plt, save
 def h1_norms():
     """Slide 8: run Simon's experiments/h1.py for both policies (a few minutes for tabular; longer for MLP)."""
     for policy in ("tabular", "mlp"):
-        out = OUT / f"s08_h1_norms_{policy}"
+        out = OUT / f"h1_norms_{policy}"
         print(f"running experiments/h1.py --policy {policy} -> {out}", flush=True)
         subprocess.run([sys.executable, "-m", "experiments.h1", "--policy", policy, "--output", str(out)],
                        cwd=ROOT, check=True)
@@ -53,7 +53,7 @@ def trajectory():
     ax.set(yscale="log", ylim=(1e-6, 1.5), xlabel="training step", ylabel="class mean success",
            title="The minority falls and stays down as m grows")
     ax.legend(fontsize=8, ncol=1, loc="lower left")
-    save(fig, "s16_trajectory")
+    save(fig, "trajectory")
 
 
 JOBS = {"h1": h1_norms, "trajectory": trajectory}

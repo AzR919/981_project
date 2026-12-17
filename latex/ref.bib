@@ -9,8 +9,9 @@
 
 @inproceedings{ahmadian2024rloo,
   title     = {Back to Basics: Revisiting {REINFORCE}-Style Optimization for Learning from Human Feedback in {LLMs}},
-  author    = {Ahmadian, Arash and Cremer, Chris and Gall{\'e}, Matthias and others},
-  booktitle = {Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics},
+  author    = {Ahmadian, Arash and Cremer, Chris and Gall{\'e}, Matthias and Fadaee, Marzieh and Kreutzer, Julia and Pietquin, Olivier and {\"U}st{\"u}n, Ahmet and Hooker, Sara},
+  booktitle = {Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
+  pages     = {12248--12267},
   year      = {2024}
 }
 
@@ -52,11 +53,13 @@
   note    = {arXiv:2501.12948}
 }
 
-@article{heckel2026asymmetric,
-  title   = {Asymmetric Prompt Weighting for Reinforcement Learning with Verifiable Rewards},
-  author  = {Heckel, Reinhard and Soltanolkotabi, Mahdi and Thrampoulidis, Christos},
-  journal = {arXiv preprint arXiv:2602.11128},
-  year    = {2026}
+@inproceedings{heckel2026asymmetric,
+  title     = {Asymmetric Prompt Weighting for Reinforcement Learning with Verifiable Rewards},
+  author    = {Heckel, Reinhard and Soltanolkotabi, Mahdi and Thrampoulidis, Christos},
+  booktitle = {Proceedings of the 43rd International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {306},
+  year      = {2026}
 }
 
 @article{huang2026coverage,
@@ -68,16 +71,19 @@
 
 @article{liu2025drgrpo,
   title   = {Understanding {R1-Zero}-Like Training: A Critical Perspective},
-  author  = {Liu, Zichen and Chen, Changyu and Li, Wenjun and others},
+  author  = {Liu, Zichen and Chen, Changyu and Li, Wenjun and Qi, Penghui and Pang, Tianyu and Du, Chao and Lee, Wee Sun and Lin, Min},
   journal = {arXiv preprint arXiv:2503.20783},
   year    = {2025}
 }
 
-@article{mroueh2025rlvr,
-  title   = {Reinforcement Learning with Verifiable Rewards: {GRPO}'s Effective Loss, Dynamics, and Success Amplification},
-  author  = {Mroueh, Youssef},
-  journal = {arXiv preprint arXiv:2503.06639},
-  year    = {2025}
+@inproceedings{mroueh2025rlvr,
+  title     = {Reinforcement Learning with Verifiable Rewards: {GRPO}'s Loss, Dynamics, and Success Amplification},
+  author    = {Mroueh, Youssef},
+  booktitle = {Proceedings of the 43rd International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {306},
+  pages     = {90821--90847},
+  year      = {2026}
 }
 
 @article{nie2026starvation,
@@ -120,15 +126,73 @@
   title   = {Advantage Shaping as Surrogate Reward Maximization: Unifying Pass@{K} Policy Gradients},
   author  = {Thrampoulidis, Christos and Mahdavi, Sadegh and Deng, Wenlong},
   journal = {Transactions on Machine Learning Research},
-  year    = {2026},
-  note    = {arXiv:2510.23049}
+  year    = {2026}
 }
 
 @inproceedings{yue2025doesrl,
   title     = {Does Reinforcement Learning Really Incentivize Reasoning Capacity in {LLMs} Beyond the Base Model?},
   author    = {Yue, Yang and Chen, Zhiqi and Lu, Rui and Zhao, Andrew and Wang, Zhaokai and others},
   booktitle = {Advances in Neural Information Processing Systems},
-  year      = {2025},
-  note      = {arXiv:2504.13837}
+  year      = {2025}
 }
 
+
+@article{schaul2019ray,
+  title   = {Ray Interference: a Source of Plateaus in Deep Reinforcement Learning},
+  author  = {Schaul, Tom and Borsa, Diana and Modayil, Joseph and Pascanu, Razvan},
+  journal = {arXiv preprint arXiv:1904.11455},
+  year    = {2019}
+}
+
+@inproceedings{razin2024vanishing,
+  title     = {Vanishing Gradients in Reinforcement Finetuning of Language Models},
+  author    = {Razin, Noam and Zhou, Hattie and Saremi, Omid and Thilak, Vimal and Bradley, Arwen and Nakkiran, Preetum and Susskind, Joshua and Littwin, Etai},
+  booktitle = {International Conference on Learning Representations},
+  year      = {2024}
+}
+
+@inproceedings{barakat2026prompt,
+  title     = {Prompt Interference in {LLM} Post-Training: Why Pass@k Optimization Can Degrade Pass@1},
+  author    = {Barakat, Anas and Chakraborty, Souradip and Pahwa, Khushbu and Bedi, Amrit Singh},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year      = {2026}
+}
+
+@inproceedings{mei2020global,
+  title     = {On the Global Convergence Rates of Softmax Policy Gradient Methods},
+  author    = {Mei, Jincheng and Xiao, Chenjun and Szepesv{\'a}ri, Csaba and Schuurmans, Dale},
+  booktitle = {Proceedings of the 37th International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {119},
+  pages     = {6820--6829},
+  year      = {2020}
+}
+
+@article{qwen2025qwen25,
+  title   = {Qwen2.5 Technical Report},
+  author  = {{Qwen} and Yang, An and Yang, Baosong and Zhang, Beichen and others},
+  journal = {arXiv preprint arXiv:2412.15115},
+  year    = {2025}
+}
+
+@inproceedings{li2026wrong,
+  title     = {Wrong the Same Way: Cross-Prompt Sharing Both Suppresses and Amplifies Reward Hacking in {RLVR}},
+  author    = {Li, Michael and Pandey, Rohan and Chen, Ray},
+  booktitle = {NeurIPS 2026 Workshop on Transitioning from Pre-Training to Post-Training},
+  year      = {2026}
+}
+
+@misc{meta2024llama32,
+  title        = {Llama 3.2: Revolutionizing Edge {AI} and Vision with Open, Customizable Models},
+  author       = {{Meta}},
+  year         = {2024},
+  howpublished = {\url{https://ai.meta.com/blog/llama-3-2-connect-2024-vision-edge-mobile-devices/}},
+  note         = {Blog post, 25 September 2024}
+}
+
+@article{clark2018arc,
+  title   = {Think you have Solved Question Answering? {T}ry {ARC}, the {AI2} Reasoning Challenge},
+  author  = {Clark, Peter and Cowhey, Isaac and Etzioni, Oren and Khot, Tushar and Sabharwal, Ashish and Schoenick, Carissa and Tafjord, Oyvind},
+  journal = {arXiv preprint arXiv:1803.05457},
+  year    = {2018}
+}

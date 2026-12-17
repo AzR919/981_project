@@ -1,0 +1,1348 @@
+% =====================================================================
+%  CMPT 981 Project - Final report (NeurIPS 2022 format)
+%
+%  Build (from this folder):
+%    latexmk -jobname=final_proposal final_report.tex
+%  latexmkrc puts the PDF in ../docs/, so this gives
+%  ../docs/final_proposal.pdf. Build files stay here.
+%  References: ref.bib (shared with proposal and milestone). The
+%  bibliography uses plainnat.
+%
+%  SKELETON ONLY. Each section has:
+%    - a red \todo naming what goes there (shows in the PDF)
+%    - comments: the claim, the figure/table, and the source files
+%  Framing: does the per-prompt GRPO guarantee survive shared
+%  parameters? The toy is the paper; LLMs get one paragraph (Sec. 6);
+%  history (H1-H4, refuted H3, GSM8K null) goes to the appendix.
+%  Number sources: docs/main_results.md, analysis/FINAL_RESULTS.md.
+% =====================================================================
+
+\documentclass{article}
+
+\usepackage[final]{neurips_2022}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+
+% --- Added for this project -------------------------------------------
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage[capitalize,noabbrev]{cleveref} % must load after hyperref
+
+\graphicspath{{figures/}}  % made by make_report_figures.py
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Handy macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\1}{\mathbf{1}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\pref}{p_{\mathrm{ref}}}
+\newcommand{\piref}{\pi_{\mathrm{ref}}}
+\DeclareMathOperator{\logit}{logit}
+\DeclareMathOperator{\Bin}{Bin}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+
+% Inline TODO notes; swap the two lines to hide them before submitting.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% \newcommand{\todo}[1]{}
+
+
+% Working title (to decide): does the per-prompt GRPO guarantee
+% survive shared parameters? / minority collapse under sharing.
+\title{GRPO unraveled: \todo{title}\\
+  CMPT 981 Final Report}
+
+
+\author{%
+  Ankush Singh\\
+  Simon Fraser University\\
+  \texttt{asa715@sfu.ca} \\
+  \And
+  Simon Doan\\
+  Simon Fraser University\\
+  \texttt{vtd@sfu.ca} \\
+  \And
+  Azaan Rehman\\
+  Simon Fraser University\\
+  \texttt{ara199@sfu.ca} \\
+}
+
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{abstract}
+% Question -> one-line answer -> the condition for collapse ->
+% what prevents it -> one sentence on the LLM check.
+Theoretical analyses of GRPO show that a prompt's own expected update can only
+raise its success, but they assume prompts do not interact. We test
+whether this per-prompt guarantee survives shared parameters, in a
+synthetic task where success probabilities and their gradients are
+exact. It does not: with sharing, 93--97\% of a prompt's change comes
+from other prompts, prompts with the same correct answer help each
+other and prompts with different answers hurt each other, and a
+majority answer class can push a correct minority to near-zero success
+while supervised training on the same labels loses nothing. We confirm
+this on fresh tasks, derive the majority share at which the minority
+starts to fall, reduce the collapse to a two-prompt model, and prove
+that no prompt can fall when all pairwise interactions are
+non-negative. Forward KL to the start policy, pass@$k$ rewards and
+reference resets each protect the minority in some settings, at a
+cost. The same collapse appears in a 0.5B language model on
+short-answer tasks with confusable prompts.
+\end{abstract}
+
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+% ~1 page. Numbers: docs/main_results.md (S2-S5, S7.2).
+
+Reinforcement learning with verifiable rewards (RLVR) fine-tunes a
+language model on prompts whose answers a program can check. GRPO
+\citep{shao2024deepseekmath} is the most common algorithm for training
+with it: it samples a group of $G$ answers per prompt, scores each one,
+and normalises the scores within the group, so no learned value model
+is needed. RLVR has been found to narrow the set of answers a model can
+give, losing answers it could find before training
+\citep{yue2025doesrl}. At the very least, a training method should not
+lose a correct answer on a prompt it trains on.
+
+For a single prompt, the theory says GRPO does not. The expected GRPO
+update on a prompt is a non-negative weight times the gradient of that
+prompt's success probability, $\E[\hat g] = W_G(p)\,\nabla p$ with
+$W_G \ge 0$ \citep{davis2025objective}, so a prompt's own update can
+only raise its success. The analyses we build on
+\citep{mroueh2025rlvr,suk2025gradientgap,thrampoulidis2026passk} all
+work in settings where this holds, because prompts do not interact: a
+tabular policy, one prompt, or prompts taken one at a time
+(\cref{sec:related}).
+
+In a real model they do. All prompts share one set of parameters, so
+the update on one prompt also moves every other prompt. This report
+asks a single question: \emph{does the per-prompt guarantee survive
+shared parameters?} Our hypothesis is that it does not: with sharing,
+the updates of other prompts can lower a prompt's success, and an
+imbalance between answer classes makes this systematic, so that a
+majority answer drives a correct minority towards zero success, a
+failure we call \emph{minority collapse}. We test it in a synthetic
+task where the success probability $p$ and its gradient are computed
+exactly, so every prediction can be checked without estimation noise,
+and where sharing can be added or removed one step at a time. The
+hypothesis holds: at a 90/10 split the worst class ends below
+$10^{-3}$ success in 13 of 16 settings, while supervised training on
+the same labels loses no prompt. The ingredients are known
+\citep{schaul2019ray,razin2024vanishing}; what we add is an exact
+account of when the collapse happens under GRPO, when it cannot, and
+what prevents it.
+
+\paragraph{Contributions.}
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+  \item \textbf{Sharing breaks the guarantee (\cref{sec:sharing}).}
+    Other prompts supply 93--97\% of each prompt's change, through the
+    kernel $\kappa(x,x') = \langle \nabla p_x, \nabla p_{x'} \rangle$;
+    the total objective still rises, but individual prompts need not.
+  \item \textbf{Minority collapse and when it starts
+    (\cref{sec:collapse}).} The larger the majority's share, the more
+    of the minority is lost. In a confirmatory test this held in all 20
+    fresh tasks of each of 16 settings. We derive the share
+    $m^* = 1/(1+c)$ at which the minority starts to fall, where $c$
+    depends only on feature similarities.
+  \item \textbf{A two-prompt model and a condition
+    (\cref{sec:two-prompt,sec:condition}).} Two prompts are enough to
+    show all three outcomes: no fall, a fall and recovery, and a fall
+    that stays down. If every
+    pair of prompts interacts non-negatively, no prompt can fall (a
+    condition suggested by Professor Sharan Vaswani, for a publication
+    this should be correctly cited to the true source).
+  \item \textbf{Prevention and its limits (\cref{sec:prevention}).}
+    Forward KL, pass@$k$ and a balanced warm start prevent the collapse
+    when used from the start, at a cost, but none meets our registered
+    bar in every setting.
+  \item \textbf{A real model (\cref{sec:beyond}).} The same collapse
+    appears in Qwen2.5-0.5B on confusable short answers (54 of 54 runs
+    at $m \ge 0.8$), while supervised training keeps the minority.
+\end{itemize}
+
+
+% =====================================================================
+\section{Problem setup}
+\label{sec:setup}
+% ~1 page. Sources: analysis/base/FINDINGS.md (tabular check),
+% docs/milestone_feedback.md (grid), report/latex/report.tex Table 2
+% (printed settings of each paper).
+
+\paragraph{Prompts, responses, and classes.}
+A training set has $N$ prompts. For a prompt $x$ the model produces a
+response $y \in \mathcal Y$, a sequence of tokens, and a verifier marks
+it correct or not, $v(x,y) \in \{0,1\}$. The \emph{correct set} of $x$
+is
+\[
+  A(x) = \{\, y \in \mathcal Y : v(x,y) = 1 \,\}.
+\]
+We assume each prompt has one correct answer, which may be written in
+several ways, and that different answers do not overlap: the correct
+sets take only $K$ values $A_1,\dots,A_K$, which are pairwise disjoint.
+The \emph{class} of a prompt is the index of its correct set,
+$c(x) = k$ if $A(x) = A_k$, so the prompt class
+$X_k = \{x : c(x) = k\}$ is the set of prompts that share the correct
+answer $A_k$. The \emph{majority class} is the prompt class $X_1$ with the largest share
+$m = |X_1|/N$, and its answer $A_1$ is the majority answer; $m = 1/K$
+is balanced. A prompt's success is the probability of landing in its
+correct set, $p_x = \pi_\theta(A(x) \mid x)$.
+
+Our main synthetic task is the simplest instance: a contextual bandit
+in which a response is a single token from $K$ answers, so each $A_k$
+is one token (\cref{app:more} adds unused tokens, multi-token answers
+and a small transformer).
+
+\paragraph{Policy.}
+In the synthetic task a prompt is a feature vector $\psi(x) \in \R^d$
+and the policy is a softmax over the $K$ answers,
+$\pi_\Theta(y \mid x) \propto \exp\big((\Theta\psi(x))_y\big)$ with
+$\Theta \in \R^{K\times d}$, or the same with a small MLP in place of
+$\psi$. One-hot features give a \emph{tabular} policy, where no two
+prompts share a parameter; Gaussian features with correlation $\rho$
+and the MLP share them to a growing degree. Because $K$ is small,
+$p_x$ and $\nabla_\theta p_x$ are computed exactly. Training then uses
+either sampled GRPO updates or the exact expected update
+\eqref{eq:identity}, and we say which. \Cref{app:setup} gives every
+setting.
+
+\paragraph{GRPO and the advantage gap.}
+For each prompt, GRPO samples $G$ responses with rewards
+$r_i = v(x,y_i)$, sets $\hat A_i = (r_i - \bar r)/\sigma_r$ from the
+group's mean and standard deviation, and moves along
+$\hat g_x = \frac1G \sum_i \hat A_i \nabla_\theta \log
+\pi_\theta(y_i \mid x)$; a group with equal rewards gives no update.
+Plain GRPO has no KL term; we add one only as a fix
+(\cref{sec:prevention}). With binary rewards the expected update is
+\begin{equation}
+  \E[\hat g_x] = W_G(p_x)\,\nabla_\theta p_x,
+  \qquad
+  W_G(p) = \E[\hat A_i \mid r_i = 1] - \E[\hat A_i \mid r_i = 0] \ge 0,
+  \label{eq:identity}
+\end{equation}
+where $W_G$ is the \emph{advantage gap} \citep{davis2025objective}. For
+GRPO, $W_G = 1$ at $G = 2$ and $W_G \to 1/\sqrt{p(1-p)}$ as
+$G\to\infty$. Other rules differ only in $W$: the mean rule \citep{liu2025drgrpo} and RLOO
+\citep{ahmadian2024rloo} have their own $W_G$, and supervised training on the correct answer has
+$W = 1/p$. Everything below holds for any rule with $W \ge 0$.
+
+\subsection{The per-prompt guarantee}
+\label{sec:guarantee}
+
+Training follows the sum of the expected updates over prompts,
+$\dot\theta = \sum_{x'} q_{x'} W(p_{x'}) \nabla_\theta p_{x'}$, where
+$q_{x'}$ is the probability that $x'$ is drawn into a batch; summed
+over a class it gives the class's share, which is how $m$ enters
+(\cref{sec:push}). The success of prompt $x$ then changes as
+\begin{equation}
+  \dot p_x
+  = \underbrace{q_x W(p_x)\,\norm{\nabla_\theta p_x}^2}_{\text{own update}}
+  + \underbrace{\sum_{x' \ne x} q_{x'} W(p_{x'})\,\kappa(x,x')}_{\text{other prompts}},
+  \qquad
+  \kappa(x,x') = \langle \nabla_\theta p_x, \nabla_\theta p_{x'} \rangle .
+  \label{eq:decomp}
+\end{equation}
+The own-update term is never negative. This is the per-prompt
+guarantee: a prompt's own update can only raise its success. It
+underlies per-prompt results such as success amplification
+\citep{mroueh2025rlvr}: each prompt's success at the fixed point of
+GRPO with a KL penalty exceeds its success under the reference.
+
+\begin{proposition}[Tabular policies]
+\label{prop:tabular}
+If no two prompts share a parameter, then $\kappa(x,x') = 0$ for
+$x \ne x'$, and $\dot p_x \ge 0$ for every prompt at all times.
+\end{proposition}
+
+\noindent
+The gradients of different prompts live on disjoint coordinates, so
+the second sum in \eqref{eq:decomp} vanishes (\cref{app:decomp}). In
+2,268 tabular runs, no prompt's success ever decreased.
+
+% =====================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Per-prompt analyses of GRPO.}
+\Cref{tab:grid} lists the analyses we build on in the setting each
+one states. \citet{davis2025objective} derive the identity
+\eqref{eq:identity} and the surrogate objective GRPO ascends;
+\citet{mroueh2025rlvr} proves success amplification;
+\citet{suk2025gradientgap} give step-size thresholds for one prompt;
+and \citet{thrampoulidis2026passk} show that advantage shaping,
+including pass@$k$, maximises a surrogate reward. Each sits in a
+corner of the grid where the second sum in \eqref{eq:decomp} is
+absent: the policy is tabular, there is one prompt, or prompts are
+analysed one at a time; we work in the corner with shared parameters,
+many prompts and finite $G$. Work on the advantage rule
+\citep{liu2025drgrpo,ahmadian2024rloo,bay2026grpostd} changes only
+$W$: how hard each prompt pushes, not the sign of the interaction.
+
+\paragraph{Interference between prompts.}
+\citet{schaul2019ray} show in a contextual bandit with shared
+parameters that interference between contexts creates plateaus and
+winner-take-all dynamics. \citet{barakat2026prompt} define the
+interference kernel $\kappa$ for LLM post-training and use it to show
+that one pass@$k$ step can lower pass@1. \citet{li2026wrong} show that
+sharing across prompts can both suppress and amplify reward hacking.
+The decomposition \eqref{eq:decomp} is therefore not new. What we add
+is its measured size along a ladder of sharing, the label--feature
+factorisation \eqref{eq:kernel} under GRPO, and whole training
+trajectories under a controlled class imbalance, with an exact law for
+when the minority starts to fall and a condition under which it cannot.
+
+\paragraph{Losing correct answers.}
+\citet{yue2025doesrl} find that RLVR-trained models lose to their base
+model at large $k$, \citet{plyusov2026fgrpo} that GRPO can forget rare
+correct solutions, and \citet{huang2026coverage} analyse this coverage
+collapse and propose reference resets. The softmax policy gradient
+vanishes at low probability \citep{mei2020global,razin2024vanishing},
+so a prompt that falls far is slow to return. We identify one cause of
+the loss, the push of a majority answer class through shared
+parameters, and test the proposed fixes against it on one yardstick;
+reweighting prompts by success \citep{heckel2026asymmetric} we did not
+test.
+
+\begin{table}[t]
+  \caption{Prior analyses in the setting each one states, and ours.}
+  \label{tab:grid}
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}L{2.5cm}L{2.0cm}L{1.9cm}L{1.9cm}L{1.6cm}L{2.5cm}@{}}
+    \toprule
+    Paper & Policy & Prompts & Group size & KL & Main result \\
+    \midrule
+    \citet{davis2025objective} & general & one at a time & finite $G$ & none & identity \eqref{eq:identity} \\
+    \citet{mroueh2025rlvr} & tabular & one at a time & $G \to \infty$ & to reference & success amplification \\
+    \citet{suk2025gradientgap} & general & one & expected & dropped & step-size thresholds \\
+    \citet{thrampoulidis2026passk} & general & one at a time & $G \to \infty$ & ignored & pass@$k$ as surrogate \\
+    \citet{schaul2019ray} & shared softmax & 2 contexts & REINFORCE & none & winner-take-all \\
+    \citet{barakat2026prompt} & general & many & exact, one step & none & interference kernel \\
+    \midrule
+    \textbf{This work} & tabular, linear, MLP & many, shared & finite, exact & as a fix & minority collapse \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+% =====================================================================
+\section{Sharing breaks the per-prompt guarantee}
+\label{sec:sharing}
+% Sources: analysis/base/FINDINGS.md (H2 first-order check, cross_share
+% medians 0.932 linear, 0.966 MLP; R^2 ~ 0.999). Figure: sharing.pdf.
+
+The per-prompt guarantee, and results built on it such as success
+amplification, cover only the first term of \eqref{eq:decomp}. With
+shared parameters the second term is in general nonzero, and it can be
+negative unless the data rule it out (\cref{sec:condition}).
+
+\paragraph{Most of a prompt's change comes from other prompts.}
+We measure the two terms along a ladder of sharing: tabular, linear
+with Gaussian features, and an MLP with two hidden layers of width 64.
+With exact gradients, the first-order change of prompt $x$ after one
+step is $d_x = \eta \langle \nabla_\theta p_x, \dot\theta \rangle$,
+and $\mathrm{own}_x$ is its own-update part; averaged over many sampled
+GRPO steps from the same $\theta$, the measured change matches this
+prediction ($R^2 \approx 0.999$). The share from other prompts,
+$\sum_x |d_x - \mathrm{own}_x| / \sum_x |d_x|$, is 0 for the tabular
+policy, 93\% for the linear policy and 97\% for the MLP
+(\cref{fig:sharing}b in \cref{app:more}). So the advantage rule no longer sets how fast a
+prompt moves: in the tabular policy each prompt's change under GRPO,
+relative to the mean rule, is exactly the ratio of their $W_G$; in the
+MLP it is not (\cref{fig:sharing}a).
+
+
+\paragraph{Same-class prompts help, different-class prompts hurt.}
+For the linear softmax policy the kernel has a closed form. The gradient
+of a prompt's success is $\nabla_\Theta p_x = p_x\,(e_{c(x)} -
+\pi_x)\,\psi(x)^\top$, where $\pi_x$ is the vector of answer
+probabilities, so
+\begin{equation}
+  \kappa(x,x') = p_x\, p_{x'}\,
+  \big\langle e_{c(x)} - \pi_x,\; e_{c(x')} - \pi_{x'} \big\rangle\,
+  \big\langle \psi(x), \psi(x') \big\rangle
+  \qquad \text{(\cref{app:kernel})}.
+  \label{eq:kernel}
+\end{equation}
+At the uniform start, $\pi_x = \1/K$ and the middle factor equals
+$\1[c(x) = c(x')] - 1/K$. The kernel therefore factors into a
+\emph{label} part and a \emph{feature} part: when features are
+positively correlated, a prompt is pushed up by prompts of its own
+class and pushed down by prompts of every other class, in proportion to
+how similar their features are, and the class shares in
+\eqref{eq:decomp} decide which side wins. Away from the uniform start,
+and for the MLP, the factorisation is not exact, so there we measure.
+
+\paragraph{The total still rises.}
+Weighting each prompt's change by its own share and advantage gap gives
+\begin{equation}
+  \sum_x q_x W(p_x)\, \dot p_x
+  = \Big\langle \sum_x q_x W(p_x) \nabla_\theta p_x,\; \dot\theta \Big\rangle
+  = \norm{\dot\theta}^2 \ge 0
+  \qquad \text{(\cref{app:ascent})}.
+  \label{eq:ascent}
+\end{equation}
+So GRPO still ascends its surrogate objective $\sum_x q_x F(p_x)$ with
+$F' = W$ \citep{davis2025objective}. The guarantee fails one prompt at
+a time: a prompt whose success falls is paid for by gains elsewhere,
+and \eqref{eq:ascent} says nothing about which prompts pay.
+
+
+% =====================================================================
+\section{Minority collapse}
+\label{sec:collapse}
+% Sources: analysis/theory/odds_law.md, minimal_example.md;
+% analysis/v3o/SUMMARY.md (A1), HARM.md; analysis/v3r/SUMMARY.md (T30);
+% analysis/v3a, v3d (supervised control, T11, projection); docs/story.md
+% S5-S6 (T15, T22, T26). Figures: odds_two_prompt.pdf, collapse.pdf.
+
+This section asks when the push of other classes wins, when it cannot,
+and what it costs. Class 1 is the majority with share $m$, and the
+other $K-1$ classes, the \emph{minority}, share the rest equally. A
+prompt is
+\emph{absorbed} when its success stays below $10^{-3}$ over the last
+20\% of training, counting only prompts that started above $10^{-2}$.
+
+\subsection{The majority is defined by push, not by head count}
+\label{sec:push}
+
+Write $\mathcal A = X_1$ for the majority prompts and $\mathcal B$ for
+the minority prompts. The \emph{push} of a set $S$ on prompt $y$ is its
+part of \eqref{eq:decomp},
+$P_S(y) = \sum_{x \in S} q_x W(p_x)\, \kappa(y,x)$. Summed over the
+minority, $\mathcal A$ pushes down and $\mathcal B$ pulls up, and the
+\emph{push ratio}
+\[
+  R = \frac{-\sum_{y \in \mathcal B} P_{\mathcal A}(y)}
+           {\sum_{y \in \mathcal B} P_{\mathcal B}(y)}
+\]
+says which wins: the minority's average success starts to fall exactly
+when $R > 1$. We call $\mathcal A$ the majority \emph{for} $\mathcal B$
+when $R > 1$. This is a statement about push, not head count, and the
+two can disagree (\cref{sec:two-prompt}). At the uniform start, the
+kernel \eqref{eq:kernel} gives $R$ in closed form.
+
+\begin{proposition}[Odds law]
+\label{prop:odds}
+For the linear softmax policy at the uniform start (and for an MLP
+whose output layer starts at zero, with $\psi$ its last hidden layer),
+\[
+  R = c\,\frac{m}{1-m},
+  \qquad
+  c = \frac{(K-1)\,k_{\mathcal{BA}}}{(K-1)\,k_{\mathrm{same}} - (K-2)\,k_{\mathrm{diff}}},
+\]
+where $k_{\mathcal{BA}}$ is the mean of $\langle \psi(y), \psi(x)
+\rangle$ over a minority prompt $y$ and a majority prompt $x$,
+$k_{\mathrm{same}}$ the same over pairs of minority prompts of one
+class (self-pairs included) and $k_{\mathrm{diff}}$ over pairs of
+minority prompts of different classes. The minority starts to fall
+exactly when $m > m^* = 1/(1+c)$.
+\end{proposition}
+
+\noindent
+The proof is in \cref{app:odds}. The threshold is not $m = 1/2$: if the
+features carry no class information, $c = K-1$ and $m^* = 1/K$, so any
+majority at all starts to push; if prompts of one class look more
+alike than prompts of different classes, $c$ is smaller and $m^*$
+moves up. Nothing is fitted, and against the measured first step of
+1,080 runs ($K = 2, 3, 5$; linear and MLP; $\rho = 0.5, 0.9$) the law
+has a median error of 0.14\% (\cref{fig:odds}a). It fixes only the
+first step: absorption at the end of training starts at a clearly
+larger $m$, for which we have no formula.
+
+\subsection{The simplest case: two prompts}
+\label{sec:two-prompt}
+
+The collapse needs very little. Take $K = 2$ answers and two prompts: a
+majority prompt with features $a = (1, 0)$, answer 1 and share $m$, and
+a minority prompt with features $b = (\gamma, \tfrac12)$, answer 2 and
+share $1-m$. The \emph{overlap} $\gamma = \langle a, b \rangle$ measures
+how much the minority looks like the majority. The policy is linear
+softmax from zero, so there are two weights that matter. At the start
+(\cref{app:two-prompt}),
+\[
+  R = \frac{\gamma\, m}{(1-m)\,(\gamma^2 + \tfrac14)} .
+\]
+At most one prompt can fall at the start (by Cauchy--Schwarz), and it
+need not be the less frequent one: at $m = 0.9$ the majority prompt
+falls instead once $\gamma > 9$, because the minority prompt's
+gradient is then much larger. This is why we define the majority by
+push. \Cref{fig:odds}b follows the exact flow to time $10^{14}$, far past
+normal training ($10^3$--$10^4$), on a grid of $\gamma$ and $m$. It
+shows three regimes. For $\gamma \le 0$ the minority never falls
+(\cref{sec:condition}); for $0 < \gamma \le 1$ and $R > 1$ it falls
+and recovers, after a plateau that grows as $\gamma \to 1$; for
+$\gamma > 1$ and a deep enough fall it stays down ($10^{-17}$ at
+$\gamma = 1.2$, $m = 0.9$). The boundary $\gamma = 1$ has a reason. Far into a collapse, the
+majority's push fades like $e^{-\alpha u}$ in its margin $u$ and the
+minority's own pull like $e^{-\beta v}$ in its deficit $v$. A collapsed
+state persists only if $\gamma > \alpha/\beta$
+(\cref{app:tail}). For GRPO at any $G$ and for REINFORCE,
+$\alpha/\beta = 1$; for pass@$k$ rewards it is $k$; for supervised
+training the minority's pull never fades ($\beta = 0$), so it never
+stays down. The mean rule, other group sizes and sampled GRPO give the
+same outcome (\cref{app:more}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{odds_two_prompt}
+  \caption{When the minority starts to fall, and whether it stays down.
+  (a)~Measured push ratio at the first step against the odds law
+  (\cref{prop:odds}), using each task's features and realised share;
+  nothing is fitted. (b)~Two-prompt model: outcome of the exact flow to
+  time $10^{14}$ over the overlap $\gamma$ and the majority share $m$.
+  Above the black curve the first step lowers the minority; the dashed
+  line is $\gamma = \alpha/\beta = 1$.}
+  \label{fig:odds}
+\end{figure}
+
+\subsection{When collapse cannot happen}
+\label{sec:condition}
+
+The sign of $\kappa$ can be ruled out by the data. Consider a softmax
+policy that is linear in joint features,
+$\pi_\theta(y \mid x) \propto \exp(\langle \theta, \phi(x,y) \rangle)$,
+with one correct answer $y^*_x$ per prompt, and let
+$d(x,y) = \phi(x, y^*_x) - \phi(x, y)$.
+
+\begin{proposition}[Non-negative interactions]
+\label{prop:condition}
+If $\langle d(x,y), d(x',y') \rangle \ge 0$ for every pair of different
+prompts $x \ne x'$ and all answers $y, y'$, then along the expected
+update of any rule with $W \ge 0$ no prompt's success ever decreases.
+\end{proposition}
+
+\noindent
+This condition was suggested to us by Professor Sharan Vaswani; the
+short proof for the softmax-linear case is in \cref{app:condition}. In
+words: if no two prompts' gradients can ever point against each other,
+every term of \eqref{eq:decomp} is non-negative. Tabular policies are
+the special case where every cross-prompt product is zero; for our
+class-label features it requires non-negative products within a class
+and orthogonal features across classes ($K \ge 3$); in the two-prompt
+model it reads $\gamma \le 0$. It covers the expected-update flow, not
+finite steps, sampling noise or Adam.
+
+We tested it at full size (registered; $K = 3$ answer classes and
+$N = 512$ prompts). Each class gets its own block of five feature
+coordinates, plus one coordinate of strength $s$ shared by every
+prompt, so $s = 0$ meets the condition and any $s > 0$ breaks it. At
+$s = 0$ no prompt's success ever fell, in 60 of 60 tasks up to flow
+time $10^8$. At $m = 0.9$ nothing is absorbed up to $s = 2$, although
+the first-step push ratio is already up to 7, and every minority prompt
+is absorbed from $s = 4$ (\cref{fig:collapse}b).
+
+\subsection{Collapse in the full task, and why it is harmful}
+\label{sec:harm}
+
+The main test is registered and confirmatory. On the full task we vary
+only the majority share, $m \in \{1/3, 0.5, 0.7, 0.9\}$, in 16
+settings (linear and MLP; $\rho = 0.5, 0.9$; SGD and Adam; exact update
+and sampled GRPO with $G = 8$), each with 20 fresh tasks. The share of minority prompts absorbed is
+higher at $m = 0.9$ than at balance in 20 of 20 tasks in every setting
+(Holm-adjusted $p = 4.8 \cdot 10^{-6}$ over a family of five tests),
+and it rises with $m$ in all 16 (\cref{fig:collapse}a). At $m = 0.9$ it
+is 0.37--1.00; at balance at most 0.045. In the original batch,
+supervised training on the same labels absorbed no prompt in any of
+the 16 settings. Three exploratory checks point to the push as the
+cause, among them that removing the majority's harmful component from
+the update prevents the collapse in 16 of 16 settings
+(\cref{app:more}).
+
+The loss is harmful by standard measures. At $m = 0.9$ the worst class
+ends below $10^{-3}$ success in 13 of 16 settings, and the coverage
+measure $\E[1/p]$, the expected number of samples needed to find a
+correct answer, grows from 3 at the start to between $10^{3.9}$ and
+$10^{21}$; pass@64 falls from 1.00 to 0.90--0.95. At full size the
+collapse is mostly a plateau rather than permanent, but for
+$\rho \ge 0.9$ one that lasts $10^{3.5}$ or more times longer than a
+training run (\cref{app:more}),
+so for practical purposes the minority is lost. More answer classes
+make the collapse easier, and a larger vocabulary, multi-token answers
+and a small transformer do not remove it (\cref{app:more}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{collapse}
+  \caption{Collapse at full size. (a)~Share of minority prompts absorbed
+  against the majority share in the 16 confirmatory settings (mean over
+  20 fresh tasks, each averaged over the step sizes that do not
+  overshoot at balance; \cref{app:setup}); faint lines are
+  $\rho = 0.5$. (b)~Block
+  features with one shared coordinate of strength $s$ (exact update,
+  20 tasks per point). At $s = 0$ the condition of
+  \cref{prop:condition} holds and nothing falls.}
+  \label{fig:collapse}
+\end{figure}
+
+
+
+% =====================================================================
+\section{Preventing collapse}
+\label{sec:prevention}
+% Sources: analysis/v3o/SUMMARY.md (A2, A3, A5), analysis/v3r/SUMMARY.md
+% (T31, T32, T33), analysis/v3g, v3k, v3p; analysis/theory/
+% minimal_example.md S5 (lever mechanisms, constructed failures).
+% Figure: levers.pdf.
+
+By \cref{sec:two-prompt}, a fix must keep the first fall shallow, and
+then either stop the minority's own pull from fading as its success
+goes to zero, or make the majority's push fade faster once the
+majority is learned. We test the standard levers against this.
+
+\subsection{What each lever does}
+\label{sec:levers}
+
+\paragraph{KL to the start policy: the direction matters.}
+A forward penalty $\beta\, \KL(\piref \,\|\, \pi_\theta)$ pulls each
+prompt's margin by $\beta(\pref - p) \to \beta\,\pref$ as $p \to 0$, a
+floor that does not fade; the usual reverse penalty
+$\beta\, \KL(\pi_\theta \,\|\, \piref)$ pulls by about
+$p\,(W + \beta \log(1/p))$, which does (\cref{app:levers}). In a
+registered test on 20 fresh tasks, forward KL ($\beta = 0.03$--$0.3$)
+left no minority prompt absorbed in 480 of 480 runs. Reverse KL did not
+help at $\beta \le 0.1$, and at $\beta = 1$ and 3 it held the minority
+only by capping the majority at 0.78 and 0.46. Either direction needs a
+reference that still solves the minority: an anchor taken after the
+fall never restored it (180 of 180 runs).
+
+\paragraph{pass@$k$ rewards.}
+pass@$k$ \citep{thrampoulidis2026passk} weights a prompt by
+$(1-p)^{k-1}$, so the majority's push dies as it is learned, and a
+collapse can persist only when $\gamma > k$. In a registered test at
+matched progress, pass@4 kept the minority at 0.28--0.44 where GRPO left
+it at $5\cdot10^{-5}$--$5\cdot10^{-3}$. The cost is speed and pass@1,
+which is lower than under GRPO in every pair, as
+\citet{barakat2026prompt} predict.
+
+\paragraph{Warm start, resets, and group size.}
+Starting every prompt at $p_0 = 0.5$, as after supervised training,
+protects at $m = 0.7$ (registered, 20 of 20 tasks) but not at
+$m = 0.9$. Replacing the KL reference by the current policy every $N$
+steps \citep{huang2026coverage} removes interference only when each
+inner problem is solved exactly; with $N \le 100$ gradient steps per
+reset it behaved like plain GRPO. The group size $G$ is not a lever:
+$W(1/K)$ is a common factor in $R$, and no $G$ protected.
+
+\subsection{All levers on one yardstick}
+\label{sec:yardstick}
+
+To compare the levers on one scale, we fix one standard cell (linear
+policy, $\rho = 0.9$, $m = 0.9$, exact update, SGD, $10^5$ steps) and
+change one setting at a time over 49 arms. A task counts as
+\emph{protected and learned} if both classes end with mean success at
+least 0.9 and no minority prompt is absorbed at $10^{-2}$. No arm meets
+this in more than 3 of 20 tasks (\cref{fig:levers}); our registered
+expectation that resets with $\beta \ge 1$ and $N \ge 1{,}000$ would
+protect failed, keeping the minority at about 0.8. Most levers trade
+one class for the other. Every protecting arm was still rising at the
+end, and the picture depends on the cell: with an MLP policy, forward
+KL ($\beta = 0.1$) was protected and learned in 20 of 20 tasks.
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[c]{0.6\linewidth}
+    \includegraphics[width=\linewidth]{levers}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.37\linewidth}
+    \caption{All levers in one standard cell (linear, $\rho = 0.9$,
+    $m = 0.9$, exact update, $10^5$ steps), one setting changed per
+    arm: final minority against final majority success (medians over
+    20 tasks). No arm reaches the goal region in more than 3 of 20
+    tasks; most trade one class for the other.}
+    \label{fig:levers}
+  \end{minipage}
+\end{figure}
+
+Each lever also has a constructed failure in the two-prompt model
+(pass@$k$ when $\gamma > k$, KL when weak or anchored after the
+collapse, resets when $N$ is small), so we recommend none of them as
+the fix, only the principle they share.
+
+\paragraph{Main takeaways from the experiments.}
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=1pt]
+  \item With sharing, other prompts set 93--97\% of a prompt's change;
+    same class helps, different class hurts (\cref{sec:sharing}).
+  \item A majority class absorbs a correct minority, more so as its
+    share grows, where supervised training does not (\cref{sec:harm});
+    the odds law predicts the first fall and the interaction signs
+    decide whether any fall is possible
+    (\cref{prop:odds,prop:condition}).
+  \item A lever protects only if it keeps a pull on the minority at low
+    success or weakens the learned majority's push, and each has a
+    cost and a failure case (\cref{sec:prevention}).
+\end{itemize}
+
+
+% =====================================================================
+\section{Beyond the toy, and limitations}
+\label{sec:beyond}
+% Sources: analysis/llm/N1_SUMMARY.md, N2_SUMMARY.md, C1_C5_SUMMARY.md,
+% C2_SUMMARY.md; docs/main_results.md S7, S9, S10. Later LLM suites
+% (N3-N6, 1.5B, optimisers, revival) are on branch vermillion -> App. D.
+
+\paragraph{A check in a real model.}
+In the closest LLM analogue of the toy, prompts are codes of invented
+words answered with one of two invented labels, one correct for a
+share $m$ of the codes, and the policy is Qwen2.5-0.5B-Instruct
+\citep{qwen2025qwen25}. At $m \ge 0.8$ the minority fell below
+$10^{-3}$ by step 25 and stayed there in 54 of 54 GRPO and exact-update
+runs, on training and held-out codes, while supervised training learned
+it to 0.91--1.00. The odds law carried over with nothing fitted
+($c = 1.00$--$1.06$ against $K - 1 = 1$), and so did the levers
+(\cref{app:llm}).
+
+\paragraph{Where it did not happen.}
+On free-form GSM8K problems \citep{cobbe2021gsm8k}, GRPO lost none of
+1,000 training problems, in Qwen2.5-0.5B and in Llama 3.2 1B
+\citep{meta2024llama32}, and with the problems grouped by which of two
+solution procedures they need, the minority procedure improved
+($+0.36$ to $+0.41$). Our untested reading is that the procedures are
+neither confusable nor in competition, and share most of their steps,
+which should make the net interaction positive (\cref{sec:condition}).
+
+\paragraph{Limitations.}
+The theory is exact only for the expected-update flow of a
+softmax-linear policy, and the odds law only for its first step; the
+depth of a fall at full size is measured, not derived. Every LLM
+collapse we found is a short-answer task with an imposed skew, mostly
+in one 0.5B model with 3 seeds. Only the main collapse result, three
+lever results and the condition test are confirmatory.
+
+
+% =====================================================================
+\section{Conclusion and future work}
+\label{sec:conclusion}
+
+The per-prompt guarantee of GRPO does not survive shared parameters:
+a majority answer class can push a correct minority to near-zero
+success, a loss that supervised training does not suffer and that the
+rising total objective hides. The odds law says when the minority starts to fall,
+the two-prompt model when the fall lasts ($\gamma > \alpha/\beta$), and
+the non-negative interaction condition when no prompt can fall at all.
+Levers that keep a pull on the minority at low success, or weaken the
+learned majority's push, protect it at a cost, but none passes our
+yardstick everywhere. The same collapse appears in a 0.5B language
+model on short answers that one label can win, and not on GSM8K.
+
+\paragraph{Short-term work.} Three gaps could be closed within a
+month: test our reading of GSM8K directly by measuring $\kappa$
+between the two procedure classes; run the protecting levers in the
+standard cell longer, since all were still rising; and repeat the
+code-task LLM result with more seeds and at 1.5B, as we did for the
+grader, to make it confirmatory.
+
+\paragraph{Long-term work.} The share at which absorption sets in has
+no formula; deriving it needs a theory of the whole trajectory at full
+size. Free-form tasks have no answer classes, so grouping prompts by
+the sign of $\kappa$ itself is a natural route to detecting a minority
+at risk, and to a fix that acts only on harmful interactions. Most
+important for practice is whether minority collapse occurs in RL with
+generated reasoning, on data whose imbalance is natural rather than
+imposed.
+
+
+% ---------------------------------------------------------------------
+\section*{Author contributions}
+% Who did what, for the whole project and for each deliverable
+% (proposal, milestone, presentation, report).
+\todo{Author contributions: what each of Ankush Singh, Simon Doan and
+Azaan Rehman contributed to the project as a whole (theory,
+experiments, analysis) and to each deliverable (proposal, milestone,
+presentation, final report). About one paragraph.}
+
+% ---------------------------------------------------------------------
+\bibliographystyle{plainnat}
+\bibliography{ref}
+
+
+% =====================================================================
+\appendix
+
+\section{Proofs}
+\label{app:proofs}
+We do not re-derive the identity \eqref{eq:identity}; see
+\citet{davis2025objective}. Throughout, training follows the expected
+update
+$\dot\theta = \sum_{x'} q_{x'} W(p_{x'}) \nabla_\theta p_{x'}$.
+
+\subsection{The decomposition \texorpdfstring{\eqref{eq:decomp}}{(2)}}
+\label{app:decomp}
+By the chain rule, $\dot p_x = \langle \nabla_\theta p_x, \dot\theta
+\rangle$. Substituting $\dot\theta$,
+\[
+  \dot p_x
+  = \sum_{x'} q_{x'} W(p_{x'}) \langle \nabla_\theta p_x,
+    \nabla_\theta p_{x'} \rangle
+  = q_x W(p_x) \norm{\nabla_\theta p_x}^2
+    + \sum_{x' \ne x} q_{x'} W(p_{x'})\, \kappa(x,x'),
+\]
+where the $x' = x$ term is taken out of the sum. Since $q_x \ge 0$ and
+$W \ge 0$, the first term is non-negative. For a tabular policy each
+prompt has its own parameters, so $\nabla_\theta p_x$ and
+$\nabla_\theta p_{x'}$ are supported on disjoint coordinates and
+$\kappa(x,x') = 0$ for $x \ne x'$, which proves
+\cref{prop:tabular}.
+
+\subsection{The kernel of the linear softmax policy \texorpdfstring{\eqref{eq:kernel}}{(3)}}
+\label{app:kernel}
+Let $z = \Theta\psi(x) \in \R^K$ and $\pi_x = \mathrm{softmax}(z)$. In
+the main task each correct set is a single token, so
+$p_x = \pi_x(c(x))$. The softmax derivative is
+$\partial \pi_x(c) / \partial z = \pi_x(c)\,(e_c - \pi_x)$, and
+$\partial z / \partial \Theta$ maps a vector $u$ to $u\,\psi(x)^\top$.
+Hence
+\[
+  \nabla_\Theta p_x = p_x\,(e_{c(x)} - \pi_x)\,\psi(x)^\top .
+\]
+For rank-one matrices the Frobenius inner product factors,
+$\langle u\psi^\top, u'\psi'^\top \rangle = \langle u, u' \rangle
+\langle \psi, \psi' \rangle$, which gives \eqref{eq:kernel}. At the
+uniform start $\pi_x = \1/K$ and $p_x = 1/K$ for every prompt, and
+\[
+  \Big\langle e_c - \tfrac{1}{K}\1,\; e_{c'} - \tfrac{1}{K}\1 \Big\rangle
+  = \1[c = c'] - \tfrac{2}{K} + \tfrac{1}{K}
+  = \1[c = c'] - \tfrac{1}{K},
+\]
+so
+\[
+  \kappa(x,x') = \frac{1}{K^2}\Big(\1[c(x) = c(x')] - \frac{1}{K}\Big)
+  \langle \psi(x), \psi(x') \rangle .
+\]
+The label factor is $1 - 1/K > 0$ for two prompts of the same class and
+$-1/K < 0$ for prompts of different classes. When
+$\langle \psi(x), \psi(x') \rangle > 0$, the first help each other and
+the second hurt each other.
+
+\subsection{The ascent identity \texorpdfstring{\eqref{eq:ascent}}{(4)}}
+\label{app:ascent}
+Using $\dot p_x = \langle \nabla_\theta p_x, \dot\theta \rangle$ and
+linearity of the inner product,
+\[
+  \sum_x q_x W(p_x)\, \dot p_x
+  = \Big\langle \sum_x q_x W(p_x) \nabla_\theta p_x,\; \dot\theta
+    \Big\rangle
+  = \langle \dot\theta, \dot\theta \rangle
+  = \norm{\dot\theta}^2 \ge 0 .
+\]
+If $F$ is any function with $F' = W$, then
+$\frac{d}{dt} \sum_x q_x F(p_x) = \sum_x q_x W(p_x)\, \dot p_x \ge 0$,
+so the surrogate $\sum_x q_x F(p_x)$ never decreases along the flow.
+Nothing in the identity bounds an individual $\dot p_x$ from below.
+
+\subsection{The odds law (\cref{prop:odds})}
+\label{app:odds}
+Let $n$ prompts have share $q_x = 1/n$, with $n_{\mathcal A} = mn$
+majority prompts and $n_{\mathcal B} = (1-m)n$ minority prompts split
+equally over $K-1$ classes. At the uniform start every prompt has the
+same $p = 1/K$, so $W(p)$ is a common factor $w$, and by
+\cref{app:kernel} $\kappa(y,x) = K^{-2}(\1[c(y)=c(x)] - 1/K)\,
+k(y,x)$ with $k(y,x) = \langle \psi(y), \psi(x) \rangle$. Summing over
+the minority,
+\[
+  \sum_{y \in \mathcal B} P_{\mathcal A}(y)
+    = -\frac{w}{nK^3}\, S_{\mathcal{BA}},
+  \qquad
+  \sum_{y \in \mathcal B} P_{\mathcal B}(y)
+    = \frac{w}{nK^2}\Big[\big(1 - \tfrac1K\big) S_{\mathrm{same}}
+      - \tfrac1K S_{\mathrm{diff}}\Big],
+\]
+where $S_{\mathcal{BA}}$ sums $k(y,x)$ over $y \in \mathcal B$,
+$x \in \mathcal A$; $S_{\mathrm{same}}$ over pairs of minority prompts
+of the same class (self-pairs included); and $S_{\mathrm{diff}}$ over
+pairs of minority prompts of different classes. So
+$R = S_{\mathcal{BA}} / [(K-1) S_{\mathrm{same}} - S_{\mathrm{diff}}]$.
+The three sums have $n_{\mathcal B} n_{\mathcal A}$,
+$n_{\mathcal B}^2/(K-1)$ and $n_{\mathcal B}^2 (K-2)/(K-1)$ terms.
+Writing each as its number of terms times its mean $k$,
+\[
+  R = \frac{n_{\mathcal A} n_{\mathcal B}\, k_{\mathcal{BA}}}
+           {n_{\mathcal B}^2\, k_{\mathrm{same}}
+            - n_{\mathcal B}^2 \frac{K-2}{K-1} k_{\mathrm{diff}}}
+    = \frac{m}{1-m} \cdot
+      \frac{(K-1)\, k_{\mathcal{BA}}}
+           {(K-1)\, k_{\mathrm{same}} - (K-2)\, k_{\mathrm{diff}}} .
+\]
+The minority's summed change is
+$\sum_{\mathcal B} (P_{\mathcal A} + P_{\mathcal B})$, which is negative
+exactly when $R > 1$ (given $\sum_{\mathcal B} P_{\mathcal B} > 0$),
+that is when $m/(1-m) > 1/c$, or $m > 1/(1+c)$. For the MLP, if the
+output layer starts at zero then at the start only the output layer
+has a non-zero gradient, and the same argument applies with $\psi$ the
+last hidden layer (plus a constant).
+
+\subsection{The two-prompt model}
+\label{app:two-prompt}
+With $K = 2$ only the difference $w = \Theta_1 - \Theta_2$ of the two
+rows matters. The majority's margin is $u = \langle w, a \rangle$ and
+its success $\sigma(u)$; the minority's margin is
+$s = -\langle w, b \rangle$ and its success $\sigma(s)$, with $\sigma$
+the logistic function. Let $h(z) = W(\sigma(z))\, \sigma(z)\,
+\sigma(-z)$. Up to a constant rescaling of time, the expected update
+gives
+\[
+  \dot u = m\, h(u) \norm{a}^2 - (1-m)\, h(s)\, \langle a, b \rangle,
+  \qquad
+  \dot s = -m\, h(u) \langle a, b \rangle + (1-m)\, h(s) \norm{b}^2 .
+\]
+At the start $u = s = 0$, so both weights equal $h(0)$ and the
+minority falls exactly when $m\gamma > (1-m)\norm{b}^2$, that is
+$R = \gamma m / ((1-m)(\gamma^2 + \tfrac14)) > 1$. The majority falls
+exactly when $(1-m)\gamma > m$. Multiplying the two conditions gives
+$\gamma^2 > \norm{b}^2 = \gamma^2 + \tfrac14$, which is impossible, so
+at most one prompt falls at the start. In general the product
+condition reads $\langle a, b \rangle^2 > \norm{a}^2 \norm{b}^2$, which
+Cauchy--Schwarz rules out. At $m = 0.9$ the majority falls when
+$\gamma > 9$.
+
+\subsection{When a collapse persists}
+\label{app:tail}
+On a collapsed branch $u \to \infty$ and the minority's deficit
+$v = -s \to \infty$. Write the tails of the weights as
+$h(u) \approx C_{\mathcal A} e^{-\alpha u}$ and
+$h(-v) \approx C_{\mathcal B} e^{-\beta v}$. The exponents are
+$\alpha = \beta = 1$ for the mean rule, REINFORCE and GRPO at finite
+$G$; $\alpha = \beta = \tfrac12$ for GRPO at $G = \infty$; $\alpha = k$,
+$\beta = 1$ for unbiased pass@$k$; and $\beta = 0$ for supervised
+training ($W = 1/p$). With $X = e^{\alpha u}$, $Y = e^{\beta v}$ and
+$g = \langle a, b \rangle$, the flow becomes
+\[
+  \dot X = \alpha\big[m C_{\mathcal A} \norm{a}^2
+      - (1-m) C_{\mathcal B}\, g\, X/Y\big],
+  \qquad
+  \dot Y = \beta\big[m C_{\mathcal A}\, g\, Y/X
+      - (1-m) C_{\mathcal B} \norm{b}^2\big].
+\]
+The right-hand sides are homogeneous of degree zero, so there are
+self-similar solutions $X = \xi^* t$, $Y = \zeta^* t$ with
+\[
+  \zeta^* = \frac{\beta (1-m) C_{\mathcal B} \norm{b_\perp}^2}
+                 {\beta\gamma/\alpha - 1},
+\]
+where $b_\perp$ is the part of $b$ orthogonal to $a$. This is positive
+only when $\gamma > \alpha/\beta$, so a collapsed branch exists only
+then. The branch is a saddle: the ratio $Y/X$ obeys a linear equation,
+so the separating line in the tail is $\beta v - \alpha u =
+\mathrm{const}$. States above it stay down, with the minority's success
+decaying like $t^{-\gamma/\alpha}$; states below it recover. So a
+collapse persists when $\gamma > \alpha/\beta$ \emph{and} the fall is
+deep enough to cross that line. We checked this against the exact
+flow: the late decay rate matches $-\gamma/\alpha$ to three digits,
+and 20 of 20 flows started on either side of the line go the predicted
+way. The algebra is verified symbolically in the repository
+(\texttt{tests/test\_theory\_symbolic.py}).
+
+\subsection{Non-negative interactions (\cref{prop:condition})}
+\label{app:condition}
+For $\pi_\theta(y \mid x) \propto \exp(\langle \theta, \phi(x,y)
+\rangle)$, $\nabla_\theta \log \pi_\theta(y^*_x \mid x) =
+\phi(x,y^*_x) - \sum_y \pi_\theta(y \mid x)\,\phi(x,y) = \sum_y
+\pi_\theta(y \mid x)\, d(x,y)$, so $\nabla_\theta p_x = p_x \sum_y
+\pi_\theta(y\mid x)\, d(x,y)$. Hence
+\[
+  \kappa(x,x') = p_x p_{x'} \sum_{y,y'} \pi_\theta(y\mid x)\,
+  \pi_\theta(y'\mid x') \langle d(x,y), d(x',y') \rangle \ge 0
+\]
+for $x \ne x'$ at every $\theta$, since every product is non-negative
+and every weight is a probability. With $W \ge 0$ and $q \ge 0$, every
+term of \eqref{eq:decomp} is then non-negative, so $\dot p_x \ge 0$ for
+every prompt at all times. For class-label features, $\phi(x,y) =
+e_y \otimes \psi(x)$, the product is $\langle e_{c(x)} - e_y,
+e_{c(x')} - e_{y'} \rangle \langle \psi(x), \psi(x') \rangle$. For
+$y \ne c(x)$, $y' \ne c(x')$, the first factor is $1 + \1[y = y'] > 0$
+when $c(x) = c(x')$; when $c(x) \ne c(x')$ it takes both signs if
+$K \ge 3$ and equals $-2$ if $K = 2$. So the condition holds exactly
+when same-class feature products are non-negative and cross-class
+products are zero ($K \ge 3$) or non-positive ($K = 2$).
+
+\subsection{How the levers act on a falling prompt}
+\label{app:levers}
+Take one prompt with $K = 2$ and margin $z$, success $p = \sigma(z)$,
+and a reference with success $\pref$. Under forward KL,
+$\nabla_z \KL(\piref \,\|\, \pi) = p - \pref$, so the penalty adds
+$\beta(\pref - p)$ to $\dot z$; as $p \to 0$ this tends to
+$\beta\pref > 0$, a constant pull. Under reverse KL the added term is
+$-\beta\, p(1-p)(z - z_{\mathrm{ref}})$, so near the bottom the
+prompt's total pull is about $p\,(W + \beta\log(1/p))$, which vanishes
+as $p \to 0$. If the reference itself has $\pref \approx 0$, the
+forward floor is also about zero; this is why an anchor taken after
+the collapse cannot restore the minority. Unbiased pass@$k$ has
+$W(p) = (1-p)^{k-1}$ up to a constant, so the majority's weight decays
+like $e^{-(k-1)u}$ on top of $h$, giving $\alpha = k$ and the
+threshold $\gamma > k$ of \cref{app:tail}.
+
+\section{Experimental setup and full tables}
+\label{app:setup}
+% Sources: experiments/run.py (defaults), experiments/grids.py (v3_t1),
+% synthetic_rl/synthetic_task.py, synthetic_rl/policy.py,
+% analysis/v3o/FINDINGS.md and a1_cells.csv, analysis/theory/
+% minimal_example.md S6, analysis/v3h/SUMMARY.md.
+
+\paragraph{Synthetic task.}
+Unless stated otherwise, $K = 3$ answer classes, single-token answers,
+$N = 512$ training prompts and 256 test prompts, and $d = 16$ features
+(15 random and one constant). Gaussian features are independent
+standard normals. Correlated features are $\sqrt{\rho}\,c +
+\sqrt{1-\rho}\,g$ with one shared random vector $c$, so every pair of
+prompts has feature cosine about $\rho$. One-hot features give the
+tabular policy. The correct answer of a prompt is $\argmax(Wx + b)$
+for a fixed random matrix $W$; the offset $b$ is calibrated so that the
+classes have shares $m$ and $(1-m)/2$ each. The prompts and $W$ are the
+same for every $m$, so changing $m$ changes only the class shares, and
+the classes are linearly separable, so a collapsed minority is never
+one the policy could not represent.
+
+\paragraph{Policies and updates.}
+The linear policy has logits $\Theta x$ (the constant feature plays the
+role of a bias). The MLP has two ReLU layers of width 64 (256 in some
+runs). Its output layer starts at zero, so every policy starts uniform.
+Sampled GRPO uses $G = 8$ and 32 prompts per step. The exact update is
+the expected update \eqref{eq:identity} over all training prompts. In
+the confirmatory test (A1), SGD runs use step sizes $\eta \in \{0.01,
+0.03, 0.1, 0.3, 1, 3, 10, 30\}$ for $100/\eta$ steps (clipped to
+1,000--20,000), so all reach flow time about 100; Adam runs use
+$\eta \in \{10^{-4}, \dots, 3\cdot10^{-2}\}$ for 5,000 steps. Supervised
+training uses SGD with $\eta = 1$ for 2,000 steps.
+
+\paragraph{Absorption rate.}
+A prompt is absorbed when its largest success over the last 20\% of
+steps is below $10^{-3}$, among prompts that started at or above
+$10^{-2}$. In each setting, a task's rate is the share of minority
+prompts absorbed, averaged over the step sizes at which the balanced
+arm ($m = 1/3$) absorbs at most 2\% of prompts, so that a large step
+cannot cause the collapse by overshooting. \Cref{tab:a1} gives the mean
+over the 20 fresh tasks.
+
+\begin{table}[h]
+  \caption{Confirmatory test A1: share of minority prompts absorbed
+  (mean over 20 fresh tasks), and the number of tasks in which it is
+  higher at $m = 0.9$ than at balance.}
+  \label{tab:a1}
+  \centering\footnotesize
+  \begin{tabular}{@{}llllrrrrc@{}}
+    \toprule
+    Policy & $\rho$ & Optimiser & Update & $m = 1/3$ & $0.5$ & $0.7$ & $0.9$ & Tasks up \\
+    \midrule
+    linear & 0.5 & Adam & exact   & 0.000 & 0.00 & 0.09 & 0.37 & 20/20 \\
+    linear & 0.5 & Adam & sampled & 0.000 & 0.00 & 0.09 & 0.41 & 20/20 \\
+    linear & 0.5 & SGD  & exact   & 0.006 & 0.10 & 0.37 & 0.78 & 20/20 \\
+    linear & 0.5 & SGD  & sampled & 0.012 & 0.09 & 0.37 & 0.77 & 20/20 \\
+    linear & 0.9 & Adam & exact   & 0.000 & 0.33 & 0.70 & 0.77 & 20/20 \\
+    linear & 0.9 & Adam & sampled & 0.000 & 0.26 & 0.72 & 0.77 & 20/20 \\
+    linear & 0.9 & SGD  & exact   & 0.000 & 0.62 & 0.97 & 0.99 & 20/20 \\
+    linear & 0.9 & SGD  & sampled & 0.039 & 0.63 & 0.97 & 0.99 & 20/20 \\
+    MLP    & 0.5 & Adam & exact   & 0.002 & 0.12 & 0.41 & 0.70 & 20/20 \\
+    MLP    & 0.5 & Adam & sampled & 0.001 & 0.07 & 0.41 & 0.91 & 20/20 \\
+    MLP    & 0.5 & SGD  & exact   & 0.038 & 0.12 & 0.64 & 0.97 & 20/20 \\
+    MLP    & 0.5 & SGD  & sampled & 0.000 & 0.10 & 0.62 & 0.97 & 20/20 \\
+    MLP    & 0.9 & Adam & exact   & 0.009 & 0.55 & 0.80 & 0.97 & 20/20 \\
+    MLP    & 0.9 & Adam & sampled & 0.005 & 0.63 & 1.00 & 1.00 & 20/20 \\
+    MLP    & 0.9 & SGD  & exact   & 0.045 & 0.93 & 1.00 & 1.00 & 20/20 \\
+    MLP    & 0.9 & SGD  & sampled & 0.001 & 0.91 & 1.00 & 1.00 & 20/20 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What the collapse needs.}
+\Cref{tab:ladder} removes one ingredient at a time, from the full
+setting down to the two-prompt model. Only removing sharing, or making
+every interaction non-negative, removes the collapse.
+
+\begin{table}[h]
+  \caption{What can be removed and the minority still collapses.}
+  \label{tab:ladder}
+  \centering\footnotesize
+  \begin{tabular}{@{}L{6.2cm}L{1.6cm}L{4.6cm}@{}}
+    \toprule
+    Removed & Collapses? & Evidence \\
+    \midrule
+    nothing (MLP, sampled GRPO, Adam) & yes & A1 \\
+    the nonlinearity (linear policy) & yes & A1 \\
+    sampling noise (exact update) & yes & A1 \\
+    the step size (gradient flow) & yes & exact flow at full size \\
+    finite groups ($G = \infty$) & yes & two-prompt model \\
+    the standard-deviation normalisation (mean rule) & yes & full size and two-prompt model \\
+    all but two prompts, two answers, two weights & yes & \cref{sec:two-prompt} \\
+    negative interactions & no & \cref{sec:condition} (60/60) \\
+    sharing (tabular policy) & no & \cref{prop:tabular} (2,268 runs) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{A small transformer.}
+In the environment of \citet{li2026wrong}, 64 token prompts are read by
+a two-layer transformer shared by all prompts, with exact success
+probabilities over 100 possible responses. We assign each prompt one
+of $K$ correct strings, with a share of the prompts in class 1. The
+odds law holds there with slope 1.00. In a confirmatory test under
+Adam (learning rate $10^{-3}$), the minority is absorbed at a majority
+share of at least 0.875 and not at balance, in 20 of 20 fresh seeds
+(mean difference 0.89). Forward KL ($\beta = 0.3$) prevents it in all
+8 settings tried.
+
+\section{Further results}
+\label{app:more}
+
+\paragraph{Sharing at one step.}
+\Cref{fig:sharing} shows the one-step measurements of \cref{sec:sharing}.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{sharing}
+  \caption{Sharing takes over the per-prompt dynamics.
+  (a)~Each prompt's one-step change under GRPO divided by its change
+  under the mean rule, against the ratio predicted from the prompt's own
+  $W_G$ (binned by $p$). Tabular prompts lie on the line; MLP prompts do
+  not. (b)~Share of the first-order change that comes from other
+  prompts (median over 69 runs per level).}
+  \label{fig:sharing}
+\end{figure}
+
+
+\paragraph{Causal checks.}
+Three exploratory checks support the majority's push as the cause of
+the collapse in the full task. Hard majority prompts are never
+absorbed, so collapse follows the class, not the difficulty. A step on
+the majority prompts alone lowers the minority in every run, by 4--17
+times the minority's own gain. Projecting the majority's harmful
+component out of the update prevents the collapse in 16 of 16
+settings.
+
+\paragraph{Harm at large $k$.}
+Besides the measures in \cref{sec:harm}, the start policy overtakes
+the trained one in pass@$k$ by $k = 8$ in every setting. The start
+policy is uniform by construction, which makes this comparison
+favourable to it.
+
+\paragraph{How long a collapse lasts.}
+In the two-prompt model a collapse is permanent only past the threshold
+$\gamma > \alpha/\beta$ (\cref{app:tail}). At full size it is mostly a
+very long plateau: following the exact flow far past normal training,
+the minority recovers at flow time $10^{7.5}$--$10^{12}$ for
+$\rho \ge 0.9$, and not at all within that horizon for $\rho = 0.95$
+at $m = 0.9$, against $10^3$--$10^4$ for a training run.
+
+\paragraph{The two-prompt model under other rules.}
+In the recovering regime the plateau deepens as $\gamma \to 1$: at
+$m = 0.9$ the lowest minority success is 0.17 at $\gamma = 0.5$ and
+$5 \cdot 10^{-4}$ at $\gamma = 0.9$. The outcome of the two-prompt flow is the same under the mean rule and
+GRPO at $G = 2$, $8$ and $\infty$, so neither finite groups nor the
+standard-deviation normalisation is needed. Sampled GRPO ($G = 8$)
+agrees: at $\gamma = 1.2$, $m = 0.9$, all 20 seeds end below
+$10^{-3}$.
+
+\paragraph{Number of classes and vocabulary.}
+A common objection is that three answer classes and single-token
+answers are too simple. $K$ counts the answer classes, not the
+vocabulary. Write $V$ for the number of tokens the policy can answer
+with; in the main task $V = K$. We varied both. More classes make the
+collapse \emph{easier}: at $\rho = 0.9$ absorption starts from
+$m \approx 0.62$ for $K = 2$, $0.45$--$0.53$ for $K = 3$ and
+$0.32$--$0.40$ for $K = 5$. A larger vocabulary delays it but does not
+prevent it: with $K = 2$ classes and $V$ up to 20, so up to 18 tokens
+that are correct for no prompt, the first push shrinks as $1/(V-1)$
+($R$ at $m = 0.9$ falls from 8.3 to 0.45), yet at $V = 20$ the
+minority is fully absorbed from $m = 0.6$. Answers of four tokens keep
+it: the odds law holds within 5\% in 320 of 320 runs and absorption
+stays at 98--100\% in 6 of 8 settings. The small transformer above
+shows the same collapse and the same law. One case we did not test is
+answers whose tokens agree across classes well above chance, such as a
+shared format or shared steps; those positions pull classes together
+and could make the net interaction positive (\cref{sec:beyond}).
+
+\paragraph{Levers in more detail.}
+pass@$k$ over long times: the exact flow to $10^{14}$ on 100 tasks
+recovered the minority in 100 of 100 under pass@2 and pass@4, against
+54 under GRPO; pass@1 is compared at the point where GRPO reaches
+majority success 0.99. The balanced warm start at $m = 0.7$ left an
+absorbed share of 0.0003--0.022; at $m = 0.9$, 0.99 (linear) and 0.69
+(MLP) of the minority was still absorbed. Reference resets with exact
+inner solves give each prompt a step that depends only on its own
+state, so there is no interference; with $N$ gradient steps per reset
+the first steps follow the plain gradient. In the standard cell,
+reverse-KL resets with $\beta \ge 1$ and $N \ge 1{,}000$ kept the
+minority at 0.79--0.83 with the majority at 0.99.
+
+\section{Earlier measurements of the per-prompt theory}
+\label{app:history}
+% Sources: analysis/base/FINDINGS.md, analysis/phase_a/A1.md,
+% analysis/stretch/FINDINGS.md, analysis/review/, analysis/v3a.
+
+The project began by testing predictions of the per-prompt theory on
+the synthetic task (\cref{tab:history}). The known results reproduce,
+which checks the simulator. Our own main hypothesis, H3, was that a
+single effective step size per prompt decides whether training is
+stable. It failed, and the way it failed started the rest of this
+report: on tasks with correlated features, prompts collapsed even at
+very small steps and under the exact update, and the prompts that
+collapsed were exactly those whose correct answer was a minority
+class.
+
+\begin{table}[h]
+  \caption{The milestone's hypotheses and what happened to them.}
+  \label{tab:history}
+  \centering\footnotesize
+  \begin{tabular}{@{}L{4.6cm}L{2.2cm}L{5.6cm}@{}}
+    \toprule
+    Hypothesis & Status & Result \\
+    \midrule
+    H1: the expected update is $W_G(p)\nabla p$ at finite $G$
+      & known; reproduced
+      & 414 configurations, cosine $\ge 0.989$, error at the level of
+        sampling noise \\
+    H2: $G$ moves GRPO's objective from $p$ toward
+      $2\arcsin\sqrt p$
+      & known; reproduced (tabular)
+      & mixing share 0, 0.015, 0.22, 0.63 at $G = 2, 4, 16, 64$ (exact
+        0, 0.016, 0.23, 0.65) \\
+    H4a: KL resting points at finite $G$
+      & known; reproduced
+      & median error about $10^{-4}$ over 960 runs; two stable points
+        at $G \ge 16$ \\
+    H4b: fluctuations around the resting point scale with $\eta/\beta$
+      & refuted
+      & they scale with $\eta$ but not as $1/\beta$ \\
+    H5: the best $G$ depends on difficulty
+      & weak
+      & direction holds, many $G$ tie; with a wide step grid the best
+        $G$ is 2 almost everywhere \\
+    H3: one effective step per prompt decides stability
+      & refuted
+      & best candidate misses by up to 4.7 decades; correlated tasks
+        collapse at $\eta = 0.003$ and under the exact update \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{LLM experiments}
+\label{app:llm}
+% Sources: analysis/llm/N1_SUMMARY.md, N2_SUMMARY.md, C1_C5_SUMMARY.md,
+% C2_SUMMARY.md, C10_SUMMARY.md on main; N3-N6, BIG, OK, MUON, PREV,
+% RD, LIT, G summaries on branch vermillion (not yet merged).
+% docs/main_results.md S7.
+
+All LLM results are exploratory; most settings have 3 seeds. Unless
+stated, the model is Qwen2.5-0.5B-Instruct \citep{qwen2025qwen25},
+trained with GRPO ($G = 8$), AdamW at learning rate $10^{-6}$ and 64
+prompts per step, and measured on held-out prompts, where success is an
+exact probability except on GSM8K.
+
+\paragraph{Tasks.}
+\emph{Codes:} prompts are codes of invented words, answered with one of
+two (or three) invented single-token labels; one label is correct for
+a share $m$ of the codes. The policy is the model's next-token
+distribution over the labels, so success is exact, as in the toy. The
+main runs train all weights for 1,000 steps with sampled GRPO (AdamW
+and SGD) and with the exact update, over 3 seeds. The classes'
+gradients are almost exactly opposed (cosine $\approx -0.98$), so the
+measured $c$ matches the value $K - 1$ for features that carry no
+class information. As in the toy, absorption needs more imbalance than
+the first step: it starts at $m = 0.6$ and is certain from $m = 0.7$.
+With levers, forward KL prevented absorption at every strength tried,
+weak reverse KL did not, pass@4 kept the minority at 0.92--0.98 at a
+cost in speed, and resets every 250 steps ended with both classes at
+1.00. \emph{Multiple choice:}
+ARC questions \citep{clark2018arc} with the correct letter skewed
+toward A. \emph{Grader:} the model reads a GSM8K problem, a reference
+answer and a sampled solution, and answers Yes or No; a share $m$ of
+the solutions is wrong, so Yes is the minority. \emph{GSM8K:}
+free-form problems, grouped by which of two procedures they need.
+
+\begin{table}[h]
+  \caption{LLM results (exploratory). ``Registered'' gives how many
+  pre-registered predictions held.}
+  \label{tab:llm}
+  \centering\footnotesize
+  \begin{tabular}{@{}L{3.0cm}L{1.9cm}L{7.5cm}@{}}
+    \toprule
+    Result & Status & Numbers \\
+    \midrule
+    GSM8K: GRPO loses no training problem; the minority procedure
+      improves
+      & refuted predictions
+      & 0 of 1,000 lost (Qwen 0.5B, Llama 1B); minority procedure
+        $+0.36$ to $+0.41$; a few held-out problems decline, and any KL
+        removes them \\
+    Codes: the minority collapses; supervised keeps it
+      & registered, 7 of 8
+      & $m \ge 0.8$: below $10^{-3}$ by step 25 in 54/54 runs;
+        supervised ends at 0.91--1.00; $c = 1.00$--$1.06$ \\
+    Codes: not step size, labels or $K$
+      & registered, 5 of 10
+      & exact update absorbs at three SGD step sizes (9/9); swapped
+        labels 3/3; $K = 3$ absorbs both minorities 9/9 \\
+    The threshold is a band
+      & registered
+      & absorbed 0/3, 0/3, 1/3, 2/3, 2/3 at $m = 0.55$--$0.8$; 11 of 82
+        falls recovered \\
+    Two parts: an early push and no recovery
+      & descriptive
+      & supervised dips to $5\cdot10^{-4}$--$6\cdot10^{-3}$ and is back
+        at 0.84--0.99 by step 100; GRPO has zero gradient on 980--991
+        of about 990 steps after the fall \\
+    Multiple choice: rewarded minority questions get stuck
+      & registered, 5 of 8
+      & held-out minority 0.60 to 0.24 at $m = 0.9$ (supervised 0.43) \\
+    Grader: the minority verdict is lost at high skew
+      & registered, 7 of 9
+      & 95\% and 99\% wrong solutions: Yes 0.85 to about $10^{-7}$;
+        supervised keeps 0.62--0.92; 90\% kept at moderate steps \\
+    1.5B grader: the threshold moves up
+      & registered, 5 of 6
+      & 90\% and 95\% protected 3/3; 99\% collapses 3/3 \\
+    Six optimisers
+      & registered, 9 of 12
+      & SGD, momentum, Adam, Adam with large $\epsilon$, Lion and Muon
+        all absorb the codes minority (72/72) \\
+    The levers carry over
+      & registered, 4 of 8
+      & forward KL protects at $\beta = 0.03$--1; reverse KL $\le 0.1$
+        absorbs 12/12; pass@4 keeps 0.92--0.98; resets every 250 steps
+        keep both classes \\
+    Revival needs a push that does not vanish at zero success
+      & registered, 9 of 12
+      & KL to the pre-RL model, a supervised dose or guided groups
+        revive 23/24; balanced batches, $G = 64$, class weights, KL to
+        the collapsed model and pass@4 revive 1/33 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Prevention is not revival.}
+Many levers prevent the collapse when used from the start. After it,
+the minority's groups all fail, every reward in the group is equal, and
+GRPO's update for those prompts is exactly zero. Only a lever whose
+push on the correct answer does not shrink with that answer's
+probability, such as KL to the pre-RL model, a supervised dose, or
+groups guided to contain a correct answer, brings it back.
+
+\end{document}
