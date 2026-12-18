@@ -8,6 +8,7 @@ Status words used below:
 - **sketch**: the argument is clear but not written to the standard of a proof.
 - **conjecture**: supported by the model or by numerics only.
 - **checked**: run numerically in `checks_flow.py` or `checks_revival_sign.py` in this folder.
+- **compared with logs**: computed from the saved run files by `adam_logs.py`; output in `adam_logs.txt`.
 
 Novelty is not checked for any item. Papers to check each against are named in section 5.
 
@@ -196,14 +197,44 @@ Replace the flow by sign descent, the small-step shape of Adam. In the two-promp
   flow gives a power law $t^{-\gamma}$. A power law cannot reach $10^{-7}$ in 100 steps at lr
   $10^{-6}$; our graders do. The depth of the LLM collapses is an Adam effect.
 
-**Clipping.** After a gradient spike of norm $g_{\max}$ at step 1, Adam's bias-corrected second moment
-is about $g_{\max}^2/t$ for $t\ll1/(1-\beta_2)=1{,}000$ steps, so a later gradient $g$ moves the
-weights by about $\mathrm{lr}\cdot g\sqrt t/g_{\max}$. Our pre-clip norms are 200–530 in the first four
-steps. Without clipping, the rest of a 600-step run therefore takes steps 20 to 500 times smaller
-than Adam's nominal step: the run is decided in the first steps and then nearly frozen, as observed
-(outcome visible by step 25). Clipping to norm 1 removes the spike from the second moment, so the run
-keeps moving and can leave a shallow fall. This is a derivation from Adam's formula, not yet compared
-with our logs; the logs hold the pre-clip norms, so the comparison needs no new runs.
+**Clipping: compared with the run logs (2026-12-18).** The first version of this note predicted that
+an unclipped run is "nearly frozen" after its first large gradients, because they sit in Adam's second
+moment and shrink every later step 20 to 500 times. The logs of the 18 runs of the 95% grader (seeds
+0–8, with and without clipping at norm 1; `adam_logs.py`, output in `adam_logs.txt`) do not support
+that. They show something more specific.
+
+*What the logs show.*
+
+1. **Steps 1–4 are the same with and without clipping.** The pre-clip norms are 350–500, then
+   260–350, then 200–290, and the ratio clipped/unclipped is 0.94–1.07 at every one of these steps in
+   all 9 seeds. Adam is invariant to a common rescaling of its gradients, so clipping does nothing
+   while the norms are equal.
+2. **The arms separate at steps 5–10.** There the pre-clip norm has fallen to 10–90. Without clipping,
+   Adam's relative step for these gradients is 0.04–0.35 of a full step (median 0.10), and steps 1–4
+   still carry 96% to 85% of its momentum by norm. With clipping every gradient has norm 1: the
+   relative step is 1.0 and the share of steps 1–4 falls from 76% to 33%. So without clipping the run
+   coasts on its first four gradients through the window in which it is decided; with clipping the
+   current gradients steer.
+3. **A lost run stops because its gradient is exactly zero.** In 11 of 12 lost runs (both arms) every
+   step after step 12 has gradient norm 0: no group in any batch has mixed rewards. Adam plays no part
+   in that.
+4. **A run with gradients left is not frozen.** The 6 kept runs have 22 to 52 later steps with a
+   non-zero gradient, of norm 30–110. In the unclipped kept run (seed 4) their relative step is 0.2 to
+   2.8, median 0.5. Four of the six kept runs pass through a held-out "Yes" of $10^{-3.2}$ to
+   $10^{-6.0}$ at some evaluation and come back.
+
+*What this changes.* The formula was right and the conclusion drawn from it was wrong. I had assumed
+later gradients of norm about 1; they are either exactly 0 or 30–110, and at step 100 a gradient of
+norm 57 gets 0.8 of a full step. The effect of clipping on this task is confined to steps 5–10.
+
+*What the logs cannot show.* They hold norms, not directions, so "the first four gradients steer the
+unclipped run" is an account that fits the timing and the weights, not a measurement. A direct test
+needs one run per arm: clipping switched on only from step 5 should reproduce the clipped outcomes,
+and clipping switched off after step 12 should change nothing.
+
+Points 3 and 4 bear on section 3.2 and on 2.4. Point 3 is the absorbing event of 3.2, observed: a run
+is lost when the batches stop containing a mixed group, and it then never moves again. Point 4 is the
+escape of 2.4, observed: a fall to $10^{-5}$ is not final while some groups are still mixed.
 
 ### 3.4 Open questions
 
@@ -228,7 +259,8 @@ with our logs; the logs hold the pre-clip norms, so the comparison needs no new 
    max-margin reading makes the link to the implicit-bias literature.
 3. **The $W_G$ formula** of section 1 as a remark; it settles the group-size question.
 4. **2.4** as the answer to "is a sub-threshold collapse temporary?".
-5. **3.3** only as a discussion paragraph, unless the log comparison is done.
+5. **3.3** as a discussion paragraph. The log comparison is done: clipping acts in steps 5–10 only, and a
+   lost run is one whose gradient becomes exactly zero.
 
 Items 3.1 and 3.2 are a separate, more theoretical paper.
 
