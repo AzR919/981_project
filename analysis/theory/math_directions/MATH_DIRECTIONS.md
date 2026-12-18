@@ -1,0 +1,241 @@
+# What in this project can be proved, and what is mathematically interesting
+
+Written 2026-12-18, after the report freeze. It does not change the report. It lists results that
+could go into the workshop version, sorted by how much work each needs.
+
+Status words used below:
+- **proved**: the argument is complete and short; it is written out here.
+- **sketch**: the argument is clear but not written to the standard of a proof.
+- **conjecture**: supported by the model or by numerics only.
+- **checked**: run numerically in `checks_flow.py` or `checks_revival_sign.py` in this folder.
+
+Novelty is not checked for any item. Papers to check each against are named in section 5.
+
+Notation is the report's: $p_x$ success of prompt $x$, $q_x$ its share, $W(p)$ the advantage gap,
+$\kappa$ the interference kernel, the two-prompt model with overlap $\gamma$, and tail exponents
+$\alpha_A,\alpha_B$ (Appendix G).
+
+## 1. The one object behind most of the results: a potential
+
+For binary rewards the expected update of every rule we study is $\dot\theta=\sum_x q_xW(p_x)\nabla p_x$.
+Since $W$ depends on $\theta$ only through $p_x$, this is the gradient flow of
+
+$$\Psi(\theta)=\sum_x q_x\,\Phi(p_x(\theta)),\qquad \Phi'(p)=W(p).$$
+
+This holds for any policy class and any $K$ (**proved**: one line).
+
+| Rule | $W(p)$ | $\Phi(p)$ | $\Phi(0)$ |
+|---|---|---|---|
+| REINFORCE, Dr. GRPO, batch baseline | 1 | $p$ | 0 |
+| GRPO, $G=\infty$ | $1/\sqrt{p(1-p)}$ | $2\arcsin\sqrt p$ | 0 |
+| GRPO, finite $G$ | $W_G(p)$ below | polynomial of degree $G-1$ | 0 |
+| pass@$k$ | $k(1-p)^{k-1}$ | $1-(1-p)^k$ | 0 |
+| supervised | $1/p$ | $\log p$ | $-\infty$ |
+
+Additive terms: forward KL adds $\beta\sum_y\pi_{\rm ref}(y)\log\pi(y)$ (unbounded below); reverse KL
+and the entropy bonus add bounded terms; a guided group adds a multiple of $\log p_x$.
+
+**Finite-$G$ GRPO in closed form** (**proved**, **checked** against enumeration for $G=2,4,8$). With
+$k\sim\mathrm{Bin}(G,p)$ correct responses in a group,
+
+$$W_G(p)=\frac{\mathbb E\sqrt{k(G-k)}}{G\,p(1-p)}=\frac1G\sum_{k=1}^{G-1}\binom Gk\sqrt{k(G-k)}\;p^{k-1}(1-p)^{G-k-1}.$$
+
+So $W_G$ is a Bernstein polynomial of degree $G-2$ that approximates $1/\sqrt{p(1-p)}$. Its value at
+$p=0$ is $\sqrt{G-1}$ (2.65 at $G=8$): a group of $G$ samples caps GRPO's boost of a rare success at
+$\sqrt{G-1}$, where supervised training gives $1/p$. $W_2=1$, so GRPO at $G=2$ is REINFORCE. The
+large-$G$ potential $2\arcsin\sqrt p$ is the variance-stabilising transform of a binomial share.
+
+## 2. Results that are proved or need only writing up
+
+### 2.1 The barrier dichotomy (explains suite Q and Conclusion 8)
+
+*Statement.* Along the gradient flow of $\Psi$, $\Psi$ never decreases. Hence:
+
+1. If the objective contains $c\,q_x\log p_x$ with $c>0$ and the rest is bounded above by $M$, then
+   $p_x(t)\ge\exp\!\big((\Psi(0)-M)/(c\,q_x)\big)>0$ for all $t$. No prompt can collapse to zero.
+2. If the objective is bounded near $p_x=0$, nothing in $\Psi$ forbids $p_x\to0$.
+
+**Proved** for any policy class and any $K$; it is two lines. Supervised training, the supervised
+dose, forward KL to a reference with $\pi_{\rm ref}(y^\star)>0$ ($c=\beta\,\pi_{\rm ref}(y^\star_x\mid x)$),
+and guided groups are case 1. GRPO at every $G$, Dr. GRPO, the batch baseline, pass@$k$, reverse KL
+and the entropy bonus are case 2: $\mathrm{KL}(\pi\,\|\,\pi_{\rm ref})\to\log\frac1{1-p_{\rm ref}}$ as
+$p\to0$, a finite cost.
+
+This is the report's "push that does not shrink", stated as a property of the objective: **the three
+fixes that revive are the three that put a log-barrier at $p_x=0$.** Forward KL is cross-entropy to
+the reference's own labels, so it is a supervised dose with soft labels.
+
+*Limits.* The floor itself is numerically tiny when $q_x$ is one prompt's share. The statement is for
+the expected flow; it says nothing about finite steps or Adam.
+
+### 2.2 The persistence threshold in one line, and what it means
+
+Appendix G.4 derives $\gamma>\alpha_A/\alpha_B$ from a self-similar solution. A shorter argument:
+
+In the two-prompt model $\dot w=m\,h(u)\,\mathbf a-(1-m)\,h(s)\,\mathbf b$. Suppose the minority's
+total push $\int_0^\infty h(s)\,dt$ is finite. Then $w=\lambda(t)\,\mathbf a+O(1)$: the weights diverge
+along the majority's direction alone. Along it $u=\lambda$ and $s=-\gamma\lambda$, so
+$h(u)\sim e^{-\alpha_A\lambda}$, $h(s)\sim e^{-\alpha_B\gamma\lambda}$ and $\lambda\sim\alpha_A^{-1}\log t$.
+The assumption is consistent exactly when $\int t^{-\alpha_B\gamma/\alpha_A}dt<\infty$, that is
+$\gamma>\alpha_A/\alpha_B$. (**sketch**; **checked**: at $\gamma=2$, $v-\gamma u$ is constant to four
+digits from $t=10^4$ to $10^{12}$ and $p_B\,t^{\gamma}$ is constant.)
+
+Three readings of the same condition:
+
+- **Integrability.** The collapse is permanent exactly when the minority's cumulative restoring force
+  is finite.
+- **Implicit bias.** Supervised training on separable data converges in direction to the max-margin
+  separator of all prompts (Soudry et al.). On the collapsed branch the RL flow converges to the
+  max-margin direction of the majority alone. It is a critical point at infinity of $\Psi$ with value
+  $m\,\Phi(1)$ instead of $\Phi(1)$.
+- **Group size is irrelevant** (**proved**): $\alpha_A=\alpha_B=1$ for every finite $G$ and
+  $\alpha_A=\alpha_B=\tfrac12$ at $G=\infty$, so the threshold is $\gamma>1$ for all $G$. This matches
+  batch v3g, where $G=2$ to 64 did not protect.
+- **The skew $m$ is not in the threshold.** Skew decides which basin the uniform start is in, not
+  whether a collapsed branch exists.
+
+### 2.3 Why outcomes are bimodal
+
+In the two-prompt model with $\mathbf a,\mathbf b$ linearly independent and $W>0$, $\nabla\Psi=0$ would
+need $m\,h(u)\,\mathbf a=(1-m)\,h(s)\,\mathbf b$, which is impossible. So $\Psi$ has **no finite
+critical point**, every trajectory leaves every bounded set, and each $p$ tends to 0 or 1
+(**sketch**: the no-critical-point step is proved; the limit step needs a short argument). There is
+no resting state in between. This is the model's version of the empirical gap: none of 1,106 runs
+ends between $1.6\cdot10^{-3}$ and 0.095.
+
+### 2.4 How long a collapse lasts below the threshold
+
+Below the threshold the collapsed branch does not exist, but a deep fall still takes long to undo.
+From the ratio equation of G.4, $\rho\propto X^{-(\alpha_A-\alpha_B\gamma)/\alpha_A}$, so for GRPO and
+REINFORCE the escape time from a state with majority error $1-p_A$ and minority success $p_B$ scales as
+
+$$t_{\rm esc}\;\propto\;\Big(\frac{1-p_A}{p_B}\Big)^{1/(1-\gamma)}\qquad(\gamma<1),$$
+
+and is exponential in the depth at $\gamma=1$. (**sketch**; **checked**: the fitted exponent is 1.995
+at $\gamma=0.5$, predicted 2, and 4.87 at $\gamma=0.8$, predicted 5.) The exponent diverges as
+$\gamma\to1$. So for a training run of fixed length, "collapsed" and "will recover after $10^{10}$
+steps" are the same thing, and the practical threshold is lower than $\gamma=1$. This is the report's
+remark that recovery at $\gamma=1$ takes flow time $1.5\cdot10^{10}$, turned into a law.
+
+### 2.5 Forward against reverse KL: a separation in revival time
+
+With reverse KL on both prompts, $h$ becomes $\sigma'(z)\,[W-\beta(z-z_{\rm ref})]$. Each prompt then
+has a single preferred margin $z^\star=z_{\rm ref}+W/\beta$, the majority can no longer diverge, and
+$\Psi$ has exactly one critical point, its global maximum. So in the flow reverse KL *also* has no
+permanent collapse. What separates the two directions is the time to revive from depth
+$d=\log(1/p_B)$:
+
+| KL direction | pull on a collapsed prompt | revival time |
+|---|---|---|
+| forward | $\beta\,(p_{\rm ref}-p)\to\beta\,p_{\rm ref}$ | linear in $d$ |
+| reverse | $\beta\,p\,\log(p_{\rm ref}/p)\to0$ | about $e^{d}/(\beta d)$ |
+
+(**sketch**; **checked** from a symmetric collapsed state at $\beta=1$: forward takes 6.9, 10.8, 14.7,
+18.7 time units at $d=8,12,16,20$; reverse takes $4.5\cdot10^2$, $1.5\cdot10^4$, $5.9\cdot10^5$,
+$2.5\cdot10^7$.) At the depth our graders reach ($p\approx10^{-7}$, $d=16$) the ratio is about
+$4\cdot10^4$. That is suite Q: forward KL revives 3 of 3 in 500 steps, reverse KL 0 of 3.
+
+In the model reverse KL revives through the *majority*: it pulls the majority back to its reference
+and the shared direction carries the minority with it. That needs the majority's own off-probability
+not to be tiny, which fails in a grader that answers " No" on everything.
+
+### 2.6 A converse for Proposition 1
+
+The report says necessity is unproved. A uniform version is easy (**sketch**): suppose the policy
+class can put almost all mass on any wrong answer of $x$ and of $x'$ at once (true for class-label
+features when $\psi(x),\psi(x')$ are linearly independent). If $\langle d(x,y),d(x',y')\rangle<0$ for
+some wrong $y,y'$, then near that point $\kappa(x,x')<0$, and with enough share on $x'$ the success
+$p_x$ strictly decreases. So the condition of Proposition 1 is **necessary and sufficient for "no
+prompt decreases, from every starting point and for every choice of shares"**. What stays open is
+necessity from the uniform start, which is a reachability question.
+
+### 2.7 pass@$k$: an exact price for protection
+
+From the tail system, $X=e^{ku}$ grows linearly, so the majority's error decays as $1-p_A\sim t^{-1/k}$,
+while the threshold rises to $\gamma>k$ (**sketch**). Protection against overlaps up to $k$ costs a
+majority convergence rate of $t^{-1/k}$ instead of $t^{-1}$. This is the trade-off batch v3f measured
+(350–3,900 steps against 100).
+
+## 3. Conjectures and harder questions
+
+### 3.1 Many prompts: a folded max-margin problem (conjecture)
+
+For $K=2$ and difference vectors $d_x$, let a limit direction $\hat w$ have margins $\mu_x=\hat w\cdot d_x$.
+A prompt's weight decays at rate $\alpha_A\mu_x$ if it is right and $\alpha_B|\mu_x|$ if it is wrong.
+The argument of 2.2 suggests: *the limit directions of the flow are the local maximisers of the folded
+margin $\min_x\rho(\hat w\cdot d_x)$, with $\rho(z)=\alpha_Az$ for $z\ge0$ and $\alpha_B|z|$ for $z<0$.*
+A subset of prompts can stay collapsed when the max-margin direction of the others misclassifies it
+by a margin larger than $\alpha_A/\alpha_B$ times theirs. Supervised training has $\alpha_B=0$, so the
+fold vanishes and only the true max-margin separator remains. Policy gradient rewards a confident
+error like a confident success. This would generalise Soudry et al. to RL objectives and would give a
+combinatorial count of collapsed attractors in the 512-prompt toy, testable on CPU.
+
+### 3.2 Sampling: when is the collapse truly absorbing? (sketch)
+
+An all-wrong group gives exactly zero gradient. A minority prompt gets a non-zero update only when a
+correct answer is sampled, with probability about $G\,p_B(t)$. If $\sum_tp_B(t)<\infty$, then by
+Borel–Cantelli only finitely many such updates ever occur. Under the flow $p_B\sim t^{-\gamma}$, which
+is summable exactly when $\gamma>1$: the same threshold, from a different argument. Making this
+rigorous for SGD is a stochastic-approximation problem of the kind solved for bandits by Mei et al.
+
+The practical form is a waiting time. With batch $B$, the expected number of steps until one minority
+group has a correct sample is $1/\big((1-m)\,B\,G\,p\big)$: 39,000 steps at $m=0.95$, $p=10^{-6}$,
+$B=64$, $G=8$, and 195,000 at $m=0.99$. Every fix that revives is one that does not wait for a sampled
+success.
+
+### 3.3 Adam changes the geometry and the speed (checked in the model; conjecture for LLMs)
+
+Replace the flow by sign descent, the small-step shape of Adam. In the two-prompt model:
+
+- The minority's private coordinate always moves the right way at full speed, however small its
+  gradient. The threshold moves from $\gamma>1$ to $\gamma>\tfrac32$, in general to
+  $\gamma>\alpha_A/\alpha_B+\|\mathbf b_\perp\|_1$. (**checked**: recovers at $\gamma=1.45$ after a
+  dip to $9\cdot10^{-16}$; collapses at $\gamma=1.55$.) The threshold now depends on the coordinate
+  basis, as the $\ell_\infty$ implicit bias of Adam would suggest.
+- Margins grow linearly in time, so the collapse is **exponential**, $p_B\sim e^{-ct}$, where the
+  flow gives a power law $t^{-\gamma}$. A power law cannot reach $10^{-7}$ in 100 steps at lr
+  $10^{-6}$; our graders do. The depth of the LLM collapses is an Adam effect.
+
+**Clipping.** After a gradient spike of norm $g_{\max}$ at step 1, Adam's bias-corrected second moment
+is about $g_{\max}^2/t$ for $t\ll1/(1-\beta_2)=1{,}000$ steps, so a later gradient $g$ moves the
+weights by about $\mathrm{lr}\cdot g\sqrt t/g_{\max}$. Our pre-clip norms are 200–530 in the first four
+steps. Without clipping, the rest of a 600-step run therefore takes steps 20 to 500 times smaller
+than Adam's nominal step: the run is decided in the first steps and then nearly frozen, as observed
+(outcome visible by step 25). Clipping to norm 1 removes the spike from the second moment, so the run
+keeps moving and can leave a shallow fall. This is a derivation from Adam's formula, not yet compared
+with our logs; the logs hold the pre-clip norms, so the comparison needs no new runs.
+
+### 3.4 Open questions
+
+- **The basin boundary.** For which $(m,\gamma)$ does the uniform start lie on the collapsing side of
+  the separatrix? Appendix G computes it; a closed form or sharp bounds for $m^\star(\gamma)$ would
+  complete Conclusion 6. Since the flow is a gradient flow with its saddle at infinity, this is a
+  question about a stable manifold of a critical point at infinity.
+- **Seed dependence as a committor.** Near the threshold (95% grader with clipping: 5 of 9; 1.5B at
+  95%) the outcome varies by seed. For a bistable flow with small noise, the probability of collapse
+  as a function of $m$ should be a sigmoid whose width shrinks like $1/\sqrt{BG}$. Testable in the toy.
+- **The right kernel ratio for LLMs.** We measured the first-step ratio $R=m\,\kappa_{AB}/((1-m)\kappa_{BB})$;
+  it exceeds 1 in 35 of 35 runs and predicts nothing. The model says persistence is governed by
+  $\gamma_{\rm eff}=|\kappa_{AB}|/\kappa_{AA}$, normalised by the *majority's* self-kernel and free of
+  $m$. It has not been measured.
+
+## 4. What I would put in the workshop paper
+
+1. **2.1 and 2.5 together** as one theorem with a corollary. They turn Conclusion 8 from an observation
+   over 62 runs into a statement about objectives (log-barrier or not), valid for any architecture,
+   and they predict the suite Q result with a rate separation.
+2. **2.2**, replacing the tail-system derivation in the main text; the appendix keeps the lemma. The
+   max-margin reading makes the link to the implicit-bias literature.
+3. **The $W_G$ formula** of section 1 as a remark; it settles the group-size question.
+4. **2.4** as the answer to "is a sub-threshold collapse temporary?".
+5. **3.3** only as a discussion paragraph, unless the log comparison is done.
+
+Items 3.1 and 3.2 are a separate, more theoretical paper.
+
+## 5. Check novelty against
+
+- Mroueh (2025), GRPO's effective loss: the potential view of section 1 may be implicit there.
+- Soudry et al. (2018), Ji and Telgarsky, Lyu and Li: implicit bias on separable data (2.2, 3.1).
+- Mei et al. (2020, 2021, 2023): softmax policy-gradient rates and "committal" behaviour (3.2).
+- Zhang, Zou and Cao (2024): Adam's $\ell_\infty$ implicit bias (3.3).
+- Schaul et al. (2019): the exact $2\times2$ analysis already has plateaus and winner-take-all regions.
