@@ -282,7 +282,7 @@ results below are proved for the **exact** expected flow of the two-prompt model
 the threshold at overlap 1 without any approximation, a bound on how deep a fall can go, and a
 condition under which prior knowledge protects. All four use one new observation, the monotone
 quantity of 6.1. Every statement was also checked numerically (`checks_knowledge.py`, output in
-`checks_knowledge.txt`): no violation in 659 starts.
+`checks_knowledge.txt`): no violation in 709 starts.
 
 **Setting.** As in Appendix G: $\dot u=m\,h(u)-(1-m)\gamma\,h(s)$, $\dot s=-m\gamma\,h(u)+(1-m)|\mathbf b|^2h(s)$,
 with $|\mathbf b|^2=\gamma^2+\tfrac14$, $v=-s$, and $R=\gamma m/((1-m)|\mathbf b|^2)$. We assume $\gamma>0$ and

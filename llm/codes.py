@@ -525,6 +525,15 @@ def sft_backward(pol, batch, a):
         (-lp.gather(1, idx[:, None])[:, 0].sum() / len(batch)).backward()
 
 
+def clip_norm_at(a, step):
+    """The clipping norm at this step: a.max_grad_norm inside the --clip-steps window (every step by default), else inf."""
+    if a.clip_steps:
+        lo, hi = (int(v) for v in a.clip_steps.split(":"))
+        if not lo <= step <= hi:
+            return float("inf")
+    return a.max_grad_norm
+
+
 def warm_start(pol, task, a):
     """Class-balanced supervised training until every class's mean success on the training codes reaches a.warm_p0
     (the toy's A5/T23). Returns the number of steps."""
@@ -533,8 +542,13 @@ def warm_start(pol, task, a):
     rng = random.Random(10_000 + a.seed)
     per = max(1, a.batch // a.K)
     if a.warm_steps > 0:
+        counts = [per] * a.K
+        if a.warm_class_p:
+            shares = [float(v) for v in a.warm_class_p.split(":")]
+            assert len(shares) == a.K and abs(sum(shares) - 1) < 1e-6, "--warm-class-p needs K shares that sum to 1"
+            counts = [int(round(a.batch * v)) for v in shares]
         for step in range(a.warm_steps):
-            batch = [x for c in range(a.K) for x in rng.choices(by[c], k=per)]
+            batch = [x for c in range(a.K) for x in rng.choices(by[c], k=counts[c])]
             opt.zero_grad(set_to_none=True)
             sft_backward(pol, batch, a)
             opt.step()
@@ -623,7 +637,7 @@ def run_train(a):
     if a.warm_p0 > 0:
         tags.append(f"warm{a.warm_p0:g}")
     if a.warm_steps > 0:
-        tags.append(f"ws{a.warm_steps}")
+        tags.append(f"ws{a.warm_steps}" + ("wcp" + a.warm_class_p.replace(":", "-") if a.warm_class_p else ""))
     if a.balance:
         tags.append("bal")
     if a.guided:
@@ -633,7 +647,7 @@ def run_train(a):
     if a.ent_coef > 0:
         tags.append(f"ent{a.ent_coef:g}")
     if math.isfinite(a.max_grad_norm):
-        tags.append(f"clip{a.max_grad_norm:g}")
+        tags.append(f"clip{a.max_grad_norm:g}" + ("s" + a.clip_steps.replace(":", "-") if a.clip_steps else ""))
     if a.G != 8:
         tags.append(f"G{a.G}")
     if a.guided_iw:
@@ -814,7 +828,7 @@ def run_train(a):
                     loss = loss - a.sft_dose * ((tgt > 0).float() * lpc).sum() / len(mbatch)
                 loss.backward()
                 loss_total += loss.item()
-            gn = float(torch.nn.utils.clip_grad_norm_(params, a.max_grad_norm))
+            gn = float(torch.nn.utils.clip_grad_norm_(params, clip_norm_at(a, step)))
             if not math.isfinite(gn):
                 print(name, "non-finite gradient at step", step, flush=True)
                 opt.zero_grad(set_to_none=True)
@@ -861,7 +875,7 @@ def run_train(a):
                 loss.backward()
                 loss_total += loss.item()
             loss = torch.tensor(loss_total)
-            gn = float(torch.nn.utils.clip_grad_norm_(params, a.max_grad_norm))
+            gn = float(torch.nn.utils.clip_grad_norm_(params, clip_norm_at(a, step)))
             if not math.isfinite(gn):
                 print(name, "non-finite gradient at step", step, flush=True)
                 opt.zero_grad(set_to_none=True)
@@ -1063,6 +1077,10 @@ def make_parser():
     p.add_argument("--max-grad-norm", type=float, default=float("inf"),
                    help="clip the global gradient norm to this before each optimiser step (inf = no clipping); "
                         "the logged grad_norm is the norm before clipping")
+    p.add_argument("--clip-steps", default="",
+                   help="lo:hi, clip only at optimiser steps lo..hi (1-based, inclusive); default: every step")
+    p.add_argument("--warm-class-p", default="",
+                   help="with --warm-steps: class shares of each warm-start batch, e.g. 0.9:0.1 (default: balanced)")
     p.add_argument("--dense", default=None, help="lo:hi, also evaluate at every step in this range")
     p.add_argument("--opt", default="adam", choices=["adam", "adam8bit", "sgd", "sgdm", "lion", "muon"])
     p.add_argument("--lr", type=float, default=1e-5)
