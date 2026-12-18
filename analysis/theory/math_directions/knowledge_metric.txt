@@ -1,0 +1,53 @@
+
+== codes, warm-start grid, all 5 skews: 105 runs, 49 kept
+   minority success alone (the report's bar)    in-sample  87 of 105 (bar 0.71);  leave-one-skew-out  79 of 105
+   minority log-odds s0                         in-sample  82 of 105 (bar 1.87);  leave-one-skew-out  72 of 105
+   s0 - log skew odds                           in-sample  92 of 105 (bar -0.65);  leave-one-skew-out  89 of 105
+   u0 + s0 - log skew odds (c=1)                in-sample  96 of 105 (bar -0.48);  leave-one-skew-out  95 of 105
+   u0 - log skew odds (majority only)           in-sample  92 of 105 (bar -1.18);  leave-one-skew-out  88 of 105
+   u0 + c*s0 - log skew odds (c fitted)         in-sample  97 of 105 (c=1.1, bar -0.41);  leave-one-skew-out  92 of 105
+
+== codes, the 54 runs of the report's test (m 0.8, 0.9, 0.95; warm start > 0): 54 runs, 29 kept
+   minority success alone (the report's bar)    in-sample  46 of 54 (bar 0.71);  leave-one-skew-out  41 of 54
+   minority log-odds s0                         in-sample  45 of 54 (bar 1.37);  leave-one-skew-out  39 of 54
+   s0 - log skew odds                           in-sample  47 of 54 (bar -0.66);  leave-one-skew-out  45 of 54
+   u0 + s0 - log skew odds (c=1)                in-sample  51 of 54 (bar -0.48);  leave-one-skew-out  51 of 54
+   u0 - log skew odds (majority only)           in-sample  50 of 54 (bar -0.94);  leave-one-skew-out  46 of 54
+   u0 + c*s0 - log skew odds (c fitted)         in-sample  51 of 54 (c=0.2, bar -0.78);  leave-one-skew-out  48 of 54
+
+per cell (codes): m, warm steps: u0, s0 (mean over seeds), kept
+   m=0.70 ws= 0  u0= 0.17 s0=-0.38  u0+s0-logodds= -1.06  kept 0 of 3
+   m=0.70 ws= 5  u0=-0.15 s0= 0.34  u0+s0-logodds= -0.66  kept 2 of 3
+   m=0.70 ws=10  u0= 0.43 s0= 0.24  u0+s0-logodds= -0.17  kept 2 of 3
+   m=0.70 ws=15  u0= 0.62 s0= 0.57  u0+s0-logodds=  0.35  kept 2 of 3
+   m=0.70 ws=20  u0= 1.51 s0= 1.41  u0+s0-logodds=  2.07  kept 3 of 3
+   m=0.70 ws=30  u0= 4.14 s0= 3.08  u0+s0-logodds=  6.38  kept 3 of 3
+   m=0.70 ws=40  u0= 7.42 s0= 5.93  u0+s0-logodds= 12.50  kept 3 of 3
+   m=0.80 ws= 0  u0= 0.18 s0=-0.36  u0+s0-logodds= -1.56  kept 0 of 3
+   m=0.80 ws= 5  u0=-0.20 s0= 0.44  u0+s0-logodds= -1.15  kept 1 of 3
+   m=0.80 ws=10  u0= 0.45 s0= 0.32  u0+s0-logodds= -0.62  kept 2 of 3
+   m=0.80 ws=15  u0= 0.55 s0= 0.82  u0+s0-logodds= -0.02  kept 2 of 3
+   m=0.80 ws=20  u0= 1.80 s0= 1.92  u0+s0-logodds=  2.34  kept 2 of 3
+   m=0.80 ws=30  u0= 4.66 s0= 4.08  u0+s0-logodds=  7.35  kept 3 of 3
+   m=0.80 ws=40  u0= 8.69 s0= 6.16  u0+s0-logodds= 13.46  kept 3 of 3
+   m=0.90 ws= 0  u0= 0.17 s0=-0.44  u0+s0-logodds= -2.46  kept 0 of 3
+   m=0.90 ws= 5  u0=-0.29 s0= 0.48  u0+s0-logodds= -2.01  kept 0 of 3
+   m=0.90 ws=10  u0= 0.50 s0= 0.21  u0+s0-logodds= -1.49  kept 1 of 3
+   m=0.90 ws=15  u0= 0.57 s0= 0.75  u0+s0-logodds= -0.87  kept 1 of 3
+   m=0.90 ws=20  u0= 1.47 s0= 1.74  u0+s0-logodds=  1.01  kept 2 of 3
+   m=0.90 ws=30  u0= 4.58 s0= 2.89  u0+s0-logodds=  5.27  kept 2 of 3
+   m=0.90 ws=40  u0= 6.91 s0= 5.87  u0+s0-logodds= 10.58  kept 3 of 3
+   m=0.95 ws= 0  u0= 0.17 s0=-0.44  u0+s0-logodds= -3.21  kept 0 of 3
+   m=0.95 ws= 5  u0=-0.31 s0= 0.49  u0+s0-logodds= -2.76  kept 0 of 3
+   m=0.95 ws=10  u0= 0.49 s0= 0.25  u0+s0-logodds= -2.20  kept 0 of 3
+   m=0.95 ws=15  u0= 0.70 s0= 0.68  u0+s0-logodds= -1.57  kept 1 of 3
+   m=0.95 ws=20  u0= 1.68 s0= 1.80  u0+s0-logodds=  0.53  kept 1 of 3
+   m=0.95 ws=30  u0= 4.45 s0= 3.06  u0+s0-logodds=  4.56  kept 2 of 3
+   m=0.95 ws=40  u0= 7.11 s0= 5.35  u0+s0-logodds=  9.52  kept 3 of 3
+   m=0.99 ws= 0  u0= 0.17 s0=-0.14  u0+s0-logodds= -4.56  kept 0 of 3
+   m=0.99 ws= 5  u0= 0.28 s0= 0.44  u0+s0-logodds= -3.87  kept 0 of 3
+   m=0.99 ws=10  u0= 0.87 s0= 1.12  u0+s0-logodds= -2.60  kept 0 of 3
+   m=0.99 ws=15  u0= 1.63 s0= 1.44  u0+s0-logodds= -1.53  kept 0 of 3
+   m=0.99 ws=20  u0= 3.26 s0= 3.03  u0+s0-logodds=  1.69  kept 1 of 3
+   m=0.99 ws=30  u0= 6.75 s0= 4.44  u0+s0-logodds=  6.59  kept 2 of 3
+   m=0.99 ws=40  u0= 8.26 s0= 7.18  u0+s0-logodds= 10.85  kept 2 of 3

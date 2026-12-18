@@ -7,8 +7,11 @@ Status words used below:
 - **proved**: the argument is complete and short; it is written out here.
 - **sketch**: the argument is clear but not written to the standard of a proof.
 - **conjecture**: supported by the model or by numerics only.
-- **checked**: run numerically in `checks_flow.py` or `checks_revival_sign.py` in this folder.
+- **checked**: run numerically in `checks_flow.py`, `checks_revival_sign.py` or `checks_knowledge.py` in this folder.
 - **compared with logs**: computed from the saved run files by `adam_logs.py`; output in `adam_logs.txt`.
+
+Sections 6 and 7 were added later the same day: 6 has four complete proofs for the exact flow, and 7
+turns them into a metric of pre-existing knowledge and tests it on saved runs.
 
 Novelty is not checked for any item. Papers to check each against are named in section 5.
 
@@ -271,3 +274,180 @@ Items 3.1 and 3.2 are a separate, more theoretical paper.
 - Mei et al. (2020, 2021, 2023): softmax policy-gradient rates and "committal" behaviour (3.2).
 - Zhang, Zou and Cao (2024): Adam's $\ell_\infty$ implicit bias (3.3).
 - Schaul et al. (2019): the exact $2\times2$ analysis already has plateaus and winner-take-all regions.
+
+## 6. Proofs written out (added 2026-12-18)
+
+Appendix G proves the persistence threshold only for a tail approximation of the flow. The four
+results below are proved for the **exact** expected flow of the two-prompt model. Together they give
+the threshold at overlap 1 without any approximation, a bound on how deep a fall can go, and a
+condition under which prior knowledge protects. All four use one new observation, the monotone
+quantity of 6.1. Every statement was also checked numerically (`checks_knowledge.py`, output in
+`checks_knowledge.txt`): no violation in 659 starts.
+
+**Setting.** As in Appendix G: $\dot u=m\,h(u)-(1-m)\gamma\,h(s)$, $\dot s=-m\gamma\,h(u)+(1-m)|\mathbf b|^2h(s)$,
+with $|\mathbf b|^2=\gamma^2+\tfrac14$, $v=-s$, and $R=\gamma m/((1-m)|\mathbf b|^2)$. We assume $\gamma>0$ and
+
+$$c_1e^{-|z|}\le h(z)\le c_2e^{-|z|}\quad\text{for all }z,\qquad 0<c_1\le c_2 .$$
+
+REINFORCE, Dr. GRPO and the batch baseline have $h=\sigma'$, so $c_1=\tfrac14$, $c_2=1$. GRPO at any
+finite $G$ satisfies the assumption too, because $W_G$ is a positive polynomial on $[0,1]$ (section 1);
+only the constants change. pass@$k$ and supervised training do not satisfy it (their tails differ on
+the two sides) and are not covered here.
+
+### 6.1 A quantity that never decreases
+
+**Lemma 1.** $L=\gamma u+s$ satisfies $\dot L=\tfrac14(1-m)\,h(s)>0$.
+
+*Proof.* $\dot L=\gamma\dot u+\dot s=(1-m)h(s)\,(|\mathbf b|^2-\gamma^2)=\tfrac14(1-m)h(s)$. $\square$
+
+$L$ is, up to a factor, the weight on the minority's private feature. Only the minority's own
+gradient moves it. Two consequences are used below: $L(t)\ge L(0)$, that is
+
+$$u(t)\ \ge\ K+\frac{v(t)}{\gamma},\qquad K:=u_0+\frac{s_0}{\gamma}, \tag{1}$$
+
+and $L(t)-L(0)$ is one quarter of the minority's total push $(1-m)\int_0^th(s)$. Also, since
+$\dot u\le m\,c_2e^{-u}$,
+
+$$e^{u(t)}\le e^{u_0}+c_2\,m\,t. \tag{2}$$
+
+### 6.2 Below overlap 1 the minority cannot collapse, and the fall has a floor
+
+**Theorem 1.** Let $0<\gamma<1$. Then for all $t\ge0$
+
+$$v(t)\ \le\ \max\Big\{v_0,\ 0,\ \frac{\gamma}{1-\gamma}\Big[\log\frac{c_2R}{c_1}-K\Big]\Big\}.$$
+
+In particular $p_B(t)$ is bounded away from 0: there is no collapsed branch.
+
+*Proof.* At a time with $v\ge0$, using $h(u)\le c_2e^{-u}$, $h(s)\ge c_1e^{-v}$ and (1),
+
+$$\dot v=m\gamma\,h(u)-(1-m)|\mathbf b|^2h(s)\ \le\ m\gamma c_2\,e^{-K}e^{-v/\gamma}-(1-m)|\mathbf b|^2c_1\,e^{-v}.$$
+
+The right side is negative exactly when $e^{v(1/\gamma-1)}>c_2Re^{-K}/c_1$, that is when $v$ exceeds
+$v^\star=\frac{\gamma}{1-\gamma}[\log(c_2R/c_1)-K]$. So $v$ decreases whenever $v>\max(v^\star,0)$, and
+it can never rise above $\max(v_0,v^\star,0)$. $\square$
+
+For REINFORCE from the uniform start ($K=0$) the floor is $p_B\ge(4R)^{-\gamma/(1-\gamma)}$ up to the
+logistic. The exponent $\gamma/(1-\gamma)$ diverges as $\gamma\to1$, matching the escape-time exponent
+of 2.4. The bound is not tight: at $\gamma=0.7$, $m=0.99$ the flow reaches $2.8\cdot10^{-4}$ and the
+bound is $10^{-6}$.
+
+### 6.3 Above overlap 1 there is an explicit region from which the collapse is permanent
+
+**Theorem 2.** Let $\gamma>1$ and
+
+$$D^{\star}=\max\Big\{\log\frac{c_2(1-m)(\gamma-\frac12)^2}{c_1m(\gamma-1)},\ \log\frac{c_2(1-m)|\mathbf b|^2}{c_1m\gamma},\ \log\frac{c_2(1-m)\gamma}{c_1m},\ 0\Big\}.$$
+
+If $u_0\ge0$, $v_0\ge0$ and $v_0-u_0>D^\star$, then $u$ and $v$ never decrease, $v-u>D^\star$ for all
+$t$, and $v(t)\to\infty$: the minority's success tends to 0.
+
+*Proof.* Let $D=v-u$. Since $|\mathbf b|^2-\gamma=(\gamma-\tfrac12)^2$,
+$\dot D=m(\gamma-1)h(u)-(1-m)(\gamma-\tfrac12)^2h(s)$. While $u,v\ge0$,
+
+$$\dot D\ge e^{-u}\big[m(\gamma-1)c_1-(1-m)(\gamma-\tfrac12)^2c_2e^{-D}\big],\quad
+\dot v\ge e^{-u}\big[m\gamma c_1-(1-m)|\mathbf b|^2c_2e^{-D}\big],\quad
+\dot u\ge e^{-u}\big[mc_1-(1-m)\gamma c_2e^{-D}\big].$$
+
+Each bracket is non-negative when $D\ge D^\star$, and the second is positive when $D>D^\star$. So the
+set $\{u\ge0,\ v\ge0,\ D>D^\star\}$ cannot be left, and inside it $\dot v\ge\varepsilon e^{-u}$ for a
+constant $\varepsilon>0$. By (2), $\dot v\ge\varepsilon/(e^{u_0}+c_2mt)$, whose integral diverges. $\square$
+
+Theorems 1 and 2 together are the threshold $\gamma>1$ of Conclusion 6 for the exact flow, for every
+rule with symmetric exponential tails. **Open:** $\gamma=1$ exactly; pass@$k$ (threshold $k$); and the
+gap between the two regions, which contains the uniform start.
+
+### 6.4 Prior knowledge protects, and otherwise buys time
+
+**Theorem 3 (protection).** Let $\gamma>0$ (any value, also above 1), $s_0\ge0$ and
+
+$$K=u_0+\frac{s_0}{\gamma}\ \ge\ \log\frac{c_2R}{h(0)}\qquad(\text{REINFORCE: }\log 4R).$$
+
+Then $s(t)\ge0$ for all $t$: the minority's success never falls below $\tfrac12$.
+
+*Proof.* If $s$ reaches 0 at some time, then by (1) $u\ge K$ there, so
+$\dot s=-m\gamma h(u)+(1-m)|\mathbf b|^2h(0)\ge-m\gamma c_2e^{-K}+(1-m)|\mathbf b|^2h(0)\ge0$. The
+trajectory cannot cross $s=0$ downwards. $\square$
+
+**Theorem 4 (time bought).** For any $\gamma>0$ and $s_0>0$, the minority stays above $\tfrac12$ at
+least until
+
+$$T=\frac{e^{u_0}\big(e^{s_0/\gamma}-1\big)}{c_2\,m}=\frac{\text{odds}_A(0)\,\big(\text{odds}_B(0)^{1/\gamma}-1\big)}{c_2\,m}.$$
+
+*Proof.* By (1) with $v=-s$, $e^{-u}\le e^{-K}e^{s/\gamma}$, so $\dot s\ge-m\gamma c_2e^{-K}e^{s/\gamma}$,
+that is $\frac{d}{dt}e^{-s/\gamma}\le c_2me^{-K}$. Hence $e^{-s(t)/\gamma}\le e^{-s_0/\gamma}+c_2me^{-K}t$,
+which is below 1 for $t<T$. $\square$
+
+Numerically the bound is within a factor 1.2 to 2.6 of the true time when the minority does fall.
+
+## 7. Pre-existing knowledge as a metric (added 2026-12-18)
+
+### 7.1 The metric the model gives
+
+The proofs of section 6 all pass through one number,
+
+$$K=\text{logit}\,p_A(0)+\frac1\gamma\,\text{logit}\,p_B(0),$$
+
+the log-odds the model already gives the majority's answer plus $1/\gamma$ times the log-odds it gives
+the minority's. It is compared with the log of the first-step ratio, $\log(c\,R)$ with
+$R\propto m/(1-m)$. In words:
+
+- **Knowledge is measured in log-odds, not in accuracy.** Going from 0.9 to 0.99 is worth as much as
+  going from 0.5 to 0.9.
+- **The majority's knowledge counts too**, with full weight. A majority answer the model already gives
+  has a small gradient, so it pushes the minority less. The report's earlier bar used the minority's
+  starting success alone.
+- **Knowledge trades against skew one for one in log-odds.** Protection needs
+  $K\ge\log\frac{m}{1-m}+\text{const}$ (Theorem 3): each factor $e$ in the odds of the skew needs one
+  more unit of $K$.
+- **If it does not protect it buys time**: the fall takes at least
+  $\text{odds}_A\cdot\text{odds}_B^{1/\gamma}/m$ (Theorem 4), and for $\gamma<1$ it sets the floor of
+  the fall (Theorem 1).
+
+### 7.2 Test on the saved runs
+
+`knowledge_metric.py` (output in `knowledge_metric.txt`) computes $u_0$ and $s_0$ as the mean log-odds
+of the correct answer on majority and minority training prompts when RL starts, and
+$M=u_0+s_0-\log\frac{m}{1-m}$, that is $\gamma=1$ with nothing fitted but one bar. Data: the warm-start
+grid on codes (suite O; 5 skews, 0 to 40 balanced supervised steps, 3 seeds; 105 runs, 49 kept).
+
+| Rule: kept if ... is above one bar | In sample | Leave one skew out |
+|---|---|---|
+| minority success (the report's bar) | 87 of 105 | 79 of 105 |
+| minority log-odds $s_0$ | 82 | 72 |
+| $s_0-\log$ skew odds | 92 | 89 |
+| majority only, $u_0-\log$ skew odds | 92 | 88 |
+| **$M=u_0+s_0-\log$ skew odds** | **96** | **95** |
+| $u_0+c\,s_0-\log$ skew odds, $c$ fitted (1.1) | 97 | 92 |
+
+On the 54 runs of the report's own test (Appendix J: a single bar on minority success classified 46),
+$M$ classifies 51 in sample and 51 leaving one skew out, against 46 and 41.
+
+*Limits, stated plainly.*
+
+- **Post hoc.** $M$ was fixed from the model before these numbers were computed, but the bar ($-0.48$)
+  is fitted, and these are runs the project has already analysed. It needs a registered test on new
+  runs.
+- **The two terms are confounded.** A balanced warm start raises $u_0$ and $s_0$ together, so this
+  grid cannot say that the majority term matters on its own; the majority-only rule already gets 92.
+- **It is not a guarantee.** Theorem 3 does not carry over: 4 runs with $M>4.5$ still collapse on
+  codes, and on the grader 8 of 18 warm-started runs collapse with $M$ between 1.1 and 14. Appendix J
+  shows why: a protected run with zero gradient can be lost to a few isolated full-size steps, which
+  the flow does not have.
+- **The bar is specific to the task and the model.** Without a warm start the 0.5B grader has $M=0.86$
+  at $m=0.9$ (kept 3 of 3) and 0.25 at 0.95 (kept 1 of 9); the 1.5B grader has 4.40 at 0.95 (kept 3
+  of 3) and 2.95 at 0.99 (kept 0 of 3). One bar cannot separate both models with $c=1$. It can only
+  if the minority's weight is at most 0.39, that is $\gamma\ge2.6$; two models cannot test that.
+
+So the model's metric orders runs better than the minority's success does, within one task and model.
+It does not give a universal bar, and it does not make a run safe.
+
+### 7.3 What a real test needs
+
+Three things the saved runs cannot give, all short jobs on the lab GPUs:
+
+1. **New cells, rule registered first.** Skews and warm-start lengths that were never run, with the bar
+   $-0.48$ and the rival bar (minority success 0.71) written down before the runs.
+2. **The two terms separated.** A warm start weighted toward one class moves $u_0$ without $s_0$ or the
+   reverse. The model predicts that raising the majority's log-odds alone protects the minority. The
+   minority-only reading predicts it does not.
+3. **$\gamma$ measured.** $\gamma_{\rm eff}=|\kappa_{AB}|/\kappa_{AA}$ from the gradients of the two
+   classes at the start (3.4) would fix the weight $1/\gamma$ instead of fitting it.
