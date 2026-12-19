@@ -232,12 +232,43 @@ norm 57 gets 0.8 of a full step. The effect of clipping on this task is confined
 
 *What the logs cannot show.* They hold norms, not directions, so "the first four gradients steer the
 unclipped run" is an account that fits the timing and the weights, not a measurement. A direct test
-needs one run per arm: clipping switched on only from step 5 should reproduce the clipped outcomes,
-and clipping switched off after step 12 should change nothing.
+needs new runs with clipping switched on only in a window of steps; suite W below does it.
 
 Points 3 and 4 bear on section 3.2 and on 2.4. Point 3 is the absorbing event of 3.2, observed: a run
 is lost when the batches stop containing a mixed group, and it then never moves again. Point 4 is the
 escape of 2.4, observed: a fall to $10^{-5}$ is not final while some groups are still mixed.
+
+**Test on new runs: suite W1 (registered in `analysis/review/PREREG_W.md`; results in
+`analysis/llm/w.md`).** The same grader, clipping at norm 1 only inside a window of optimiser steps.
+All four registered predictions hold.
+
+| Clipping at | Kept | Prediction | Seeds whose outcome differs from |
+|---|---|---|---|
+| every step (control) | 5 of 9 | | |
+| no step (control) | 1 of 9 | | |
+| steps 1–4 only | 5 of 9 | at least 5 of 9 (the rival, "clipping must limit steps 5–12", said at most 2) | full clipping: 4 of 9 |
+| steps 1–12 only | 4 of 5 kept seeds, 0 of 4 lost seeds | at least 3 of 5; 0 of 4 | full clipping: 1 of 9 |
+| from step 13 on | 1 of 3 | same as no clipping in 3 of 3 | no clipping: 0 of 3 |
+
+What this settles:
+
+1. **What happens after step 12 does not matter.** Clipping only from step 13 gives the unclipped
+   outcomes; clipping only in steps 1–12 gives the clipped ones in 8 of 9 seeds.
+2. **Clipping helps by changing the weights inside Adam, not by limiting the steps of 5–12.**
+   Clipping only the first four gradients, and leaving steps 5–12 at full size, keeps the minority as
+   often as clipping every step. What the two arms share is that the first four gradients no longer
+   dominate Adam's moments, so the gradients of steps 5–12 steer. This is the account of point 2 above,
+   now tested by intervention rather than read from norms.
+3. **Which seeds survive is close to chance.** The count is the same, but clipping steps 1–4 keeps a
+   different set of seeds from clipping every step (4 of 9 differ). The rate is a property of the
+   setting; the individual run is decided by small differences in steps 5–12.
+
+One registered sanity check fails. The pre-clip norms of steps 1–12 of the "from step 13" runs should
+match the unclipped controls, since the code is the same until step 13; they differ by up to 49%
+(steps 1–4 by up to 6.7%, and by 10.8% in one run of the steps 1–4 arm against the 10% registered). The
+controls and the new runs ran on different GPU models, and the floating-point differences grow from
+step 1. All three runs still end as their controls did, which says the outcome is robust to that noise
+at this level, but a seed-by-seed comparison across machines should not be read closely.
 
 ### 3.4 Open questions
 
@@ -262,8 +293,11 @@ escape of 2.4, observed: a fall to $10^{-5}$ is not final while some groups are 
    max-margin reading makes the link to the implicit-bias literature.
 3. **The $W_G$ formula** of section 1 as a remark; it settles the group-size question.
 4. **2.4** as the answer to "is a sub-threshold collapse temporary?".
-5. **3.3** as a discussion paragraph. The log comparison is done: clipping acts in steps 5–10 only, and a
+5. **3.3** as a discussion paragraph, with suite W1 as its test: clipping decides the run inside the first
+   12 steps, and clipping only the first four gradients protects as often as clipping every step. A
    lost run is one whose gradient becomes exactly zero.
+6. **Section 7 with suite W2**: a registered out-of-sample test in which the model's knowledge metric
+   beats the minority's starting accuracy, 28 of 30 against 22.
 
 Items 3.1 and 3.2 are a separate, more theoretical paper.
 
@@ -451,3 +485,38 @@ Three things the saved runs cannot give, all short jobs on the lab GPUs:
    minority-only reading predicts it does not.
 3. **$\gamma$ measured.** $\gamma_{\rm eff}=|\kappa_{AB}|/\kappa_{AA}$ from the gradients of the two
    classes at the start (3.4) would fix the weight $1/\gamma$ instead of fitting it.
+
+### 7.4 The registered test: suite W2 (2026-12-18)
+
+Registered in `analysis/review/PREREG_W.md` before any run; results in `analysis/llm/w.md`. 30 new codes
+runs, same settings as suite O: 18 at skews never run before ($m=0.85$ and $0.97$; balanced warm starts
+of 10, 20 or 30 steps; 3 seeds) and 12 with a warm start weighted 0.9:0.1 toward one class ($m=0.9$
+and $0.95$, 20 steps, 3 seeds). Both bars were fixed from the saved runs: $M\ge-0.48$, and the rival
+minority success $\ge0.71$. All three registered predictions hold.
+
+| | Rule $M$ | Minority success |
+|---|---|---|
+| all 30 | **28** | 22 |
+| new skews, balanced warm start (18) | 16 | 16 |
+| weighted warm starts (12) | **12** | 6 |
+| the 8 runs where the two rules disagree | **7** | 1 |
+
+What the weighted warm starts show:
+
+- **A minority-heavy warm start leaves the minority unprotected.** It brings the minority's starting
+  success to 0.75–0.91, above the rival bar, but pushes the majority's log-odds to $-1.3$ to $-1.6$. All
+  6 runs collapse. The majority's knowledge counts, as the model says: an unknown majority answer has a
+  large gradient and drives the shared direction against the minority.
+- **A majority-heavy warm start does not protect either.** It raises $u_0$ to 1.4–2.8 but pushes $s_0$
+  to $-0.9$ to $-2.3$; $M$ stays below the bar and all 6 collapse. So this design did not test the
+  model's sharper claim that raising $u_0$ alone, with $s_0$ unchanged, protects. A warm start that
+  trains the majority without moving the minority is the run that would.
+- **No weighted run was kept**, so these 12 runs test only the "lost" side of the rule.
+
+On the new skews the two rules tie (16 each). $M$'s two errors are both close to its bar: $-0.65$ (kept
+at $m=0.85$) and $-0.12$ (lost at $m=0.97$). The bar fitted on skews 0.7–0.99 carried over to two new
+skews without refitting.
+
+What remains open: whether the weight $1/\gamma$ on the minority term is right (here $\gamma=1$, and
+$\gamma_{\rm eff}$ is not yet measured), whether the bar transfers across models (7.2 says it does not
+with $c=1$), and the case $u_0$ up with $s_0$ fixed.

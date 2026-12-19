@@ -8,28 +8,28 @@ kept = balanced accuracy above 0.55 and "Yes" at least 1e-3 at step 600. Cells: 
 
 | Seed | no clipping | every step | W1a: steps 1-4 | W1b: steps 1-12 | W1c: from step 13 |
 |---|---|---|---|---|---|
-| 0 | lost (7.5e-07) | kept (0.88) | lost (5.7e-09) | kept (0.92) | - |
+| 0 | lost (7.5e-07) | kept (0.88) | lost (5.7e-09) | kept (0.92) | lost (7.3e-07) |
 | 1 | lost (1.5e-07) | kept (0.86) | kept (0.96) | kept (0.96) | - |
 | 2 | lost (5.6e-07) | lost (7.2e-09) | lost (1.3e-08) | lost (5.8e-08) | - |
 | 3 | lost (4e-08) | lost (9.1e-08) | lost (1.8e-09) | lost (1.3e-07) | - |
-| 4 | kept (0.89) | kept (0.91) | kept (0.82) | kept (0.81) | - |
-| 5 | lost (5.7e-08) | kept (0.78) | - | - | - |
-| 6 | lost (2.7e-07) | lost (1.1e-07) | - | - | - |
-| 7 | lost (1.9e-06) | kept (0.9) | - | - | - |
-| 8 | lost (3.4e-07) | lost (3.5e-11) | - | - | - |
+| 4 | kept (0.89) | kept (0.91) | kept (0.82) | kept (0.81) | kept (0.86) |
+| 5 | lost (5.7e-08) | kept (0.78) | lost (5.6e-06) | kept (0.88) | - |
+| 6 | lost (2.7e-07) | lost (1.1e-07) | kept (0.83) | lost (1.1e-07) | - |
+| 7 | lost (1.9e-06) | kept (0.9) | kept (0.95) | lost (1.1e-10) | lost (7.8e-07) |
+| 8 | lost (3.4e-07) | lost (3.5e-11) | kept (0.83) | lost (7e-11) | - |
 
 | Id | Prediction | Result | Verdict |
 |---|---|---|---|
-| W1a | kept in at least 5 of 9 (rival account: at most 2) | kept 2 of 5 | incomplete |
-| W1b-lost | seeds 2, 3, 6, 8 lost in 4 of 4 | lost 2 of 2 | incomplete |
-| W1b-kept | seeds 0, 1, 4, 5, 7 kept in at least 3 of 5 | kept 3 of 3 | incomplete |
-| W1c | same outcome as no clipping in 3 of 3 | same in 0 of 0 | incomplete |
+| W1a | kept in at least 5 of 9 (rival account: at most 2) | kept 5 of 9 | holds |
+| W1b-lost | seeds 2, 3, 6, 8 lost in 4 of 4 | lost 4 of 4 | holds |
+| W1b-kept | seeds 0, 1, 4, 5, 7 kept in at least 3 of 5 | kept 4 of 5 | holds |
+| W1c | same outcome as no clipping in 3 of 3 | same in 3 of 3 | holds |
 
 Sanity check: largest relative difference of the pre-clip norm from the control, per arm (steps 1-4 against the unclipped run; W1c also steps 1-12).
 
-- W1a 1-4: steps 1-4 within 8.4%
+- W1a 1-4: steps 1-4 within 10.8%
 - W1b 1-12: steps 1-4 within 8.6%
-- W1c 13-600: steps 1-4 within 0.0%; steps 1-12 within 0.0%
+- W1c 13-600: steps 1-4 within 6.7%; steps 1-12 within 49.4%
 
 First 16 steps (dense evaluations): held-out "Yes" (log10 of the mean) at steps 4, 8, 12, 16.
 
@@ -38,11 +38,22 @@ First 16 steps (dense evaluations): held-out "Yes" (log10 of the mean) at steps 
 - W1a 1-4 s2: -0.7 / -0.7 / -2.2 / -3.5  -> lost
 - W1a 1-4 s3: -0.8 / -1.1 / -4.7 / -6.6  -> lost
 - W1a 1-4 s4: -0.7 / -0.4 / -0.2 / -0.1  -> kept
+- W1a 1-4 s5: -0.7 / -0.9 / -3.3 / -4.5  -> lost
+- W1a 1-4 s6: -0.7 / -0.5 / -0.2 / -0.1  -> kept
+- W1a 1-4 s7: -0.8 / -0.7 / -0.9 / -0.1  -> kept
+- W1a 1-4 s8: -0.7 / -0.5 / -0.1 / -0.1  -> kept
 - W1b 1-12 s0: -0.7 / -0.8 / -0.4 / -0.2  -> kept
 - W1b 1-12 s1: -0.8 / -0.9 / -0.2 / -0.2  -> kept
 - W1b 1-12 s2: -0.7 / -0.9 / -3.7 / -4.6  -> lost
 - W1b 1-12 s3: -0.8 / -1.3 / -4.4 / -5.3  -> lost
 - W1b 1-12 s4: -0.7 / -0.4 / -0.2 / -0.0  -> kept
+- W1b 1-12 s5: -0.8 / -1.3 / -3.9 / -4.4  -> kept
+- W1b 1-12 s6: -0.7 / -1.6 / -5.1 / -5.6  -> lost
+- W1b 1-12 s7: -0.7 / -1.1 / -1.0 / -0.1  -> lost
+- W1b 1-12 s8: -0.7 / -0.9 / -1.9 / -0.8  -> lost
+- W1c 13-600 s0: -0.5 / -1.1 / -4.8 / -5.4  -> lost
+- W1c 13-600 s4: -0.7 / -1.0 / -2.7 / -3.7  -> kept
+- W1c 13-600 s7: -0.7 / -1.2 / -5.3 / -5.6  -> lost
 
 ## W2: the knowledge metric on new codes runs
 
