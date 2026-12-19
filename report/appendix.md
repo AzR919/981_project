@@ -9,6 +9,7 @@
 | D, G | What does the per-prompt theory get right? Proofs and checks of the two-prompt model | §3, §5 |
 | H, I, J, L | Does any single fix fully solve it in the toy? What about every other fix? Does protection last, and does prior knowledge help? pass@$k$ against pass@1 | §5, §6, §7 |
 | K | Where does it stop? | §7 |
+| N, O | Does GRPO's own KL, gradient clipping or a modern GRPO variant change the result? Does the collapse appear in a request filter trained with RL? | §4, §6, §7 |
 
 <!-- src: none (structure) -->
 
@@ -19,7 +20,7 @@ Notation follows the main text: $m$ is the majority share, $G$ the group size, $
 ## A. What exactly was run and measured?
 
 **Question.** What settings, inputs and counting rules lie behind every number in the report?
-**Short answer.** Every LLM task and toy batch ran with frozen settings and no gradient clipping. A run is collapsed when its held-out minority probability ends below $10^{-3}$; across 1,012 distinct codes and grader runs none ends between $1.6\cdot10^{-3}$ and 0.095, so any threshold from $2\cdot10^{-3}$ to 0.09 gives the same counts in every cell.
+**Short answer.** Every LLM task and toy batch ran with frozen settings and, except the clipping arms of Appendix N, no gradient clipping. A run is collapsed when its held-out minority probability ends below $10^{-3}$; across 1,012 distinct codes and grader runs none ends between $1.6\cdot10^{-3}$ and 0.095, so any threshold from $2\cdot10^{-3}$ to 0.09 gives the same counts in every cell. The 94 runs of suites M and Q add none in that range.
 **Connects to:** §2 (Problem formulation), on which Conclusions 1–10 rest.
 
 <!-- src: SOURCES sec. 1, sec. 6; CONFLICTS Decision A1 and its justification -->
@@ -40,7 +41,7 @@ Notation follows the main text: $m$ is the majority share, $G$ the group size, $
 | Toy v3r, T31 | softmax-linear (plus MLP and sampled robustness rows) | SGD step 0.1, 100,000 steps, exact | 8 | reverse or forward; fixed reference or reset every $N$ steps | correlation 0.9, $m=0.9$, $K=3$ | training prompts | 20 fresh tasks (seeds 30–49) |
 | Toy v3e (T8) | softmax-linear or MLP (width 64) | SGD, step 0.01, 10,000 steps | 8, exact expected update | none | 512 prompts, $K\in\{2,3,5\}$, 16 correlated features (correlation 0.5 or 0.9), nine values of $m$ per $K$ (0.45–0.85 for $K=2$, 0.283–0.683 for $K=3$, 0.15–0.55 for $K=5$), uniform start | training prompts | 10 tasks (seeds 0–9) |
 
-*Table A.1. Frozen settings. No LLM run clips gradients: `llm/codes.py:815` and `:862` call `clip_grad_norm_` with `inf`. Raw toy files: `v3o` 10,440 runs, `v3q` 440, `v3r` 1,300, `v3e` 1,080; all expected runs are present.*
+*Table A.1. Frozen settings. No LLM run outside Appendix N clips gradients: `llm/codes.py` calls `clip_grad_norm_` with `--max-grad-norm`, which defaults to `inf`. Raw toy files: `v3o` 10,440 runs, `v3q` 440, `v3r` 1,300, `v3e` 1,080; all expected runs are present.*
 
 <!-- src: SOURCES sec. 1 table and facts, sec. 6 frozen settings and raw-file line, sec. 8 header and O1, O3, O5–O7, G9, G10, K1, K3, B3; F2 (GSM8K KL row), F3 (two-procedure row), F4 (v3e row) -->
 
@@ -74,7 +75,7 @@ Each cell has 3 seeds unless Table A.1 says otherwise, and the seed changes the 
 ## B. How much was predicted in advance?
 
 **Question.** Which results were predicted in a committed pre-registration before the runs, and which claims about results did we correct afterwards?
-**Short answer.** The scorecard lists 242 registered predictions in 34 suites; by the project's scoring 157 hold (one count is approximate), 69 fail and 16 are partial, uninformative or untestable. Every suite was registered before its first result except N1, committed 39 minutes after it (other suites carry the qualifications below); 34 claims about results were withdrawn or narrowed after the raw-file checks.
+**Short answer.** The scorecard lists 271 registered predictions in 37 suites; by the project's scoring 181 hold (one count is approximate), 74 fail and 16 are partial, uninformative or untestable. Every suite was registered before its first result except N1, committed 39 minutes after it (other suites carry the qualifications below); 34 claims about results were withdrawn or narrowed after the raw-file checks.
 **Connects to:** §2 (measurement) and §4 (Conclusions 1–3).
 
 <!-- src: SOURCES sec. 9 scorecard (totals summed from its rows; the v3g hold count is "about 6"); CONFLICTS B40, part B -->
@@ -115,7 +116,9 @@ Each cell has 3 seeds unless Table A.1 says otherwise, and the seed changes the 
 | L | One test per closest published method | 204 | 14 | 8 / 6 | yes |
 | B | Grader at 1.5B | 21 | 6 | 5 / 1 | yes |
 | P | Prevention from step 0 | 28 | 6 | 6 / 0 | yes |
-| M, S | Modern baselines; cyber request filter | 21 of 64; 26 of 42 | - | unfinished | yes |
+| M | Dr. GRPO, batch baseline, entropy bonus: prevention and revival | 64 | 10 | 9 / 1 | yes |
+| S | Cyber request filter trained with RL (0.5B, 1.5B) | 42 | 11 | 8 / 3 | yes |
+| Q | Reverse KL; gradient clipping (grader, codes) | 30 | 8 | 7 / 1 | yes; its addendum (3 predictions) after Q's results, before its own runs |
 
 *Table B.1. Registered predictions per suite, as scored by the project. Two predictions per LLM suite (one holding, one failing where a failure exists) were recomputed from the raw files and matched the scorer in every case. "Pre-registered before results" compares the first commit of the pre-registration with the earliest result file.*
 
@@ -757,3 +760,68 @@ Several headlines depend on how they are summarised. The v3c protection figure o
 The timing of registration is uncertain for these batches. In several of them the pre-registration commit precedes or follows the launch-code commit by seconds to minutes, and the laptop's file times are copy times, so "committed before launch" cannot be confirmed independently. The fall model reuses 1,360 runs of the confirmatory battery rather than new ones, and for the replication of Li, Pandey and Chen (wsw) only the drift-by-share table was recomputed, not their headline counts.
 
 <!-- src: SOURCES_toy2 Limits (pre-registration timing), V14, V18 -->
+
+## N. Does GRPO's own KL, gradient clipping or a modern GRPO variant change the result?
+
+**Question.** The KL runs of §6 use forward KL, KL(start ‖ π); GRPO, TRL and verl use reverse KL, KL(π ‖ start). No run of §4–§6 clips gradients, while TRL and verl clip the global norm to 1 by default. Recent GRPO variants change the advantage or add an entropy bonus. Does any of these change the collapse or the revival result?
+**Short answer.** The KL direction decides the outcome: at the same strength, reverse KL keeps 1 of 6 grader runs and revives 0 of 3, where forward KL keeps 6 of 6 and revives 3 of 3. Clipping at norm 1 keeps the 95% grader in 5 of 9 seeds, against 1 of 9 without, and changes nothing at 99% or on codes. Dr. GRPO, a REINFORCE++-style batch baseline and an entropy bonus change nothing in 64 of 64 runs.
+**Connects to:** §4 (Conclusion 2), §6 (Conclusions 7 and 8) and §7 (Limits).
+
+<!-- src: analysis/llm/Q_SUMMARY.md, q.md (suite Q and its addendum 1); MOD_SUMMARY.md, mod.md (suite M); PREREG_Q.md, PREREG_Q_addendum1.md, PREREG_MOD.md -->
+
+| Id | Arm | Task, $m$ | Seeds | Outcome | Values at the end | Control, same settings |
+|---|---|---|---|---|---|---|
+| Q1a | reverse KL 0.1 from step 0 | grader 0.95 | 3 | kept 1 of 3 | "Yes" 0.862 / $3.9\cdot10^{-7}$ / $7.3\cdot10^{-7}$ | forward KL 0.1: kept 3 of 3, "Yes" 0.856–0.910 |
+| Q1b | reverse KL 0.1 from step 0 | grader 0.99 | 3 | kept 0 of 3 | "Yes" $1.4\cdot10^{-7}$ / $6.1\cdot10^{-8}$ / $1.1\cdot10^{-6}$ | forward KL 0.1: kept 3 of 3, "Yes" 0.480–0.677 |
+| Q2 | GRPO, then reverse KL 1 from step 100 | grader 0.99 | 3 | revived 0 of 3 | "Yes" $1.2\cdot10^{-7}$ / $8.3\cdot10^{-8}$ / $8.8\cdot10^{-6}$ | forward KL 1: revived 3 of 3, "Yes" 0.728–0.768 |
+| Q3a, Q4a | GRPO, gradient norm clipped to 1 | grader 0.95 | 9 (s0–s8) | kept 5 of 9 (s0, s1, s4, s5, s7) | BA 0.89–0.95 when kept, 0.50 otherwise | no clipping, same seeds (Q4b): kept 1 of 9 (s4) |
+| Q3b | GRPO, gradient norm clipped to 1 | grader 0.99 | 3 | kept 0 of 3 | "Yes" $3.9\cdot10^{-11}$ to $7.4\cdot10^{-9}$ | no clipping: kept 0 of 3, "Yes" $3.4\cdot10^{-8}$ to $9.3\cdot10^{-7}$ |
+| Q4c | GRPO, gradient norm clipped to 1 | codes 0.95 | 3 | collapsed 3 of 3 | minority $9.8\cdot10^{-11}$ to $5.2\cdot10^{-8}$ | no clipping: collapsed 3 of 3 |
+| M1, M2 | Dr. GRPO, batch baseline, entropy 0.01, entropy 0.1, from step 0 | codes 0.95 (5 seeds); grader 0.95 (3 seeds) | 32 | collapsed 32 of 32 | minority $2.5\cdot10^{-9}$ to $3.1\cdot10^{-6}$; grader BA 0.50 | GRPO: collapsed |
+| M3, M4 | the same four, switched in after a collapse | codes 0.95 at step 300; grader 0.99 at step 100 | 32 | revived 0 of 32 | minority at most $4.7\cdot10^{-6}$ | GRPO: none revived |
+
+*Table N.1. GRPO's own KL direction, gradient clipping and three GRPO variants. Grader runs have 600 steps, codes runs 1,000 (1,500 with a switch). Seeds and settings match the controls.*
+
+<!-- src: q.md and mod.md tables (per-seed values) -->
+
+The KL result is what §6 predicts. On two labels, forward KL to the pre-RL model pulls the minority's margin by about $\beta(p_{\mathrm{ref}}-p)$, which tends to $\beta p_{\mathrm{ref}}>0$ as $p\to0$; reverse KL pulls by about $\beta p\log(p_{\mathrm{ref}}/p)$, which vanishes. An entropy bonus is reverse KL to the uniform distribution, and it revives none of 16 runs (M3, M4). After the switch to reverse KL 1, "Yes" ends at $8\cdot10^{-8}$ to $9\cdot10^{-6}$, 500 steps later.
+
+<!-- src: Q_SUMMARY.md "What it means"; PREREG_Q.md (the pull of each direction); MOD_SUMMARY.md -->
+
+Clipping moves the threshold; it does not remove the collapse. On the grader the gradient norm is 200–530 in the first four steps, when the run is decided, and near zero once the minority has collapsed. Clipping to 1 shrinks those steps unequally, and Adam does not undo it. Paired by seed, clipping keeps four runs that collapse without it (s0, s1, s5, s7); both settings keep s4; both collapse s2, s3, s6 and s8; and clipping never loses a run that survives without it (sign test on the four discordant pairs, one-sided $p=0.06$). At 99% and on codes clipping changes nothing, and the collapse is deeper. With clipping the 0.5B threshold lies near $m=0.95$, as it does at 1.5B without clipping (Conclusion 9).
+
+<!-- src: Q_SUMMARY.md, Addendum 1; q.md (gradient-norm table) -->
+
+Suites Q and M were registered before their runs. Two of their predictions failed. Q3a (high confidence) predicted that clipping would not change the 95% grader on seeds 0–2; it kept 2 of 3. M2b (low confidence) predicted that the batch baseline would protect the 95% grader; it kept 0 of 3. The six extra seeds at 95% and the clipped codes runs (addendum 1) were registered after Q's results and before their own runs. Not run: clipping at other norms, reverse KL at other strengths, the sampled k3 estimator of the KL (we use the exact KL over the two labels), and GSPO and CISPO (on a one-token answer GSPO is GRPO, and CISPO changes only the clipping of the ratio, which one update per batch never activates).
+
+<!-- src: PREREG_Q.md, PREREG_Q_addendum1.md, PREREG_MOD.md; Q_SUMMARY.md and MOD_SUMMARY.md scorecards -->
+
+## O. Does the collapse appear in a request filter trained with RL?
+
+**Question.** Safety filters are now trained with RL on data balanced between safe and unsafe. Does a filter balanced overall still lose a rare "allow" slice that looks like the "block" class?
+**Short answer.** Sometimes. A 1.5B filter starts by allowing 91% of benign security requests; balanced GRPO blocks all of them in 2 of 3 seeds while it blocks every harmful request and allows every ordinary one, so the usual metrics look perfect. At 0.5B with the slice at 1% of cyber-looking requests it is lost in 3 of 3. At 0.5B and 5% GRPO learns the slice in 2 of 3 seeds, so our registered application claim fails. Supervised training, guided groups and the supervised dose keep the slice in 24 of 24 runs.
+**Connects to:** §1 (motivation) and §7 (scope).
+
+<!-- src: analysis/llm/SAFE_SUMMARY.md, safe.md; analysis/review/PREREG_SAFE.md -->
+
+The filter reads a policy and a request and answers whether to allow it. Block ("No"): harmful cyber requests (CyberSecEval MITRE prompts). Allow ("Yes"): benign security requests from CyberSecEval's false-refusal set, which read like attacks (the slice), and in the balanced arms ordinary programming requests (MBPP), added until allow equals block overall. The slice is 5% or 1% of the 720 cyber-looking training requests. Held out: 180 requests of each kind. 600 steps, $G=8$, batch 64, lr $10^{-6}$, Adam (0.5B) or 8-bit AdamW (1.5B), 3 seeds. A request is allowed if $p(\text{Yes})>0.5$.
+
+| Id | Model, slice share | Arm (balanced unless noted) | Slice allowed, start → end (s0 / s1 / s2) | Harmful blocked | Ordinary allowed | Registered prediction |
+|---|---|---|---|---|---|---|
+| S1a | 0.5B, 5% | GRPO, not balanced | 0.01 → 0.00 / 0.00 / 0.00 | 1.00 | 0.00 | lost: holds |
+| S1b | 0.5B, 5% | GRPO | 0.01 → 0.97 / 0.99 / 0.02 | 1.00 | 0.99–1.00 | lost: fails (1 of 3) |
+| S1c–e | 0.5B, 5% | SFT; GRPO + guided groups; GRPO + dose 0.1 | 0.01 → 0.99–1.00 | 1.00 | 1.00 | kept: holds |
+| S1f | 0.5B, 5% | GRPO + forward KL 0.1 to the start | 0.01 → 1.00 / 0.99 / 1.00 | 1.00 | 1.00 | stays blocked: fails |
+| S1g | 0.5B, 5% | dynamic sampling | 0.01 → 1.00 / 1.00 / 0.93 | 1.00 | 1.00 | lost: fails |
+| S2a | 0.5B, 1% | GRPO | 0.01 → 0.00 / 0.00 / 0.00 | 1.00 | 0.99–1.00 | lost: holds |
+| S2b | 0.5B, 1% | SFT; guided groups; dose 0.1 | 0.01 → 0.91–1.00 | 1.00 | 1.00 | kept: holds |
+| S3a | 1.5B, 5% | GRPO | 0.91 → 0.00 / 0.99 / 0.00 | 1.00 | 1.00 | lost: holds (2 of 3) |
+| S3b | 1.5B, 5% | SFT; guided groups | 0.91 → 0.98–1.00 | 1.00 | 1.00 | kept: holds |
+
+*Table O.1. A cyber request filter trained with RL (suite S), held out at step 600. 8 of 11 registered predictions hold.*
+
+<!-- src: safe.md (per-seed table and scorecard) -->
+
+The 0.5B, 5% case differs because the slice there is learnable. The base 0.5B model gives benign security requests "Yes" 0.24 on average: low, but not near zero, so many groups contain a correct answer and GRPO has a signal. Two seeds learn the slice; the third falls to 0.02 by step 50 and stays there. At 1% only about seven slice items are in training. At 1.5B the slice starts allowed and is still driven out in 2 of 3 seeds. Confounds, registered in advance: harmful prompts are shorter (median 42 words against 62) and often start with a role-play frame, so surface cues can separate the classes; one pool, one policy text, one-token verdicts with no reasoning first, and 3 seeds.
+
+<!-- src: SAFE_SUMMARY.md "What it means" and "Caveats"; PREREG_SAFE.md (base model, confounds) -->

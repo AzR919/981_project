@@ -6,7 +6,7 @@ Ankush Singh, Simon Doan, Azaan Rehman (Simon Fraser University)
 
 ## Abstract
 
-Reinforcement learning with verifiable rewards (RLVR) is increasingly used to train models that give short answers, such as graders that judge a solution correct or incorrect. In such tasks the training data are often skewed toward one answer. We study GRPO, a standard RLVR algorithm, when prompts with different correct answers share parameters and one answer is correct on most prompts. In a synthetic task and on a 0.5B-parameter grader, GRPO drives the probability of the minority answer below $10^{-3}$ under strong skew, in 6 of 6 grader runs at a 95% or 99% majority. Supervised training on the same labels does not. A two-prompt softmax-linear model gives the condition under which the fall starts, a sufficient condition under which no prompt's success decreases, and the condition under which a collapse persists. Several methods prevent the collapse. After a collapse, only updates whose push on the correct answer does not shrink with that answer's probability revive it. On free-form GSM8K we find no collapse.
+Reinforcement learning with verifiable rewards (RLVR) is increasingly used to train models that give short answers, such as graders that judge a solution correct or incorrect. In such tasks the training data are often skewed toward one answer. We study GRPO, a standard RLVR algorithm, when prompts with different correct answers share parameters and one answer is correct on most prompts. In a synthetic task and on a 0.5B-parameter grader, GRPO drives the probability of the minority answer below $10^{-3}$ under strong skew, in 11 of 12 grader runs at a 95% or 99% majority (7 of 12 with clipping). Supervised training on the same labels does not. A two-prompt softmax-linear model gives the condition under which the fall starts, a sufficient condition under which no prompt's success decreases, and the condition under which a collapse persists. Several methods prevent the collapse. After a collapse, only updates whose push on the correct answer does not shrink with that answer's probability revive it: forward KL to the pre-RL model does, reverse KL does not. On free-form GSM8K we find no collapse.
 
 <!-- src: G2, G3, T1, T2, E2, E3, E5, R1, R2, B1-B3; motivation: P10, P13 -->
 
@@ -28,7 +28,7 @@ The mechanism behind it is known. Schaul et al. [2019] show, in a contextual ban
 
 <!-- src: P1, P2, P8; open: A5 -->
 
-**Contribution 1 (collapse under skew, not under supervised training).** In a registered toy test, the share of minority prompts absorbed is higher at $m=0.9$ than at balance on all 20 fresh tasks in all 16 cells; supervised training absorbs no prompt. On a 0.5B grader, GRPO collapses the minority answer in 6 of 6 runs at $m=0.95$ and $0.99$ and keeps it in 3 of 3 runs at $m=0.9$ over 500 steps (3 independent runs per skew). Supervised training keeps it at $m=0.95$ and $0.99$ (Section 4).
+**Contribution 1 (collapse under skew, not under supervised training).** In a registered toy test, the share of minority prompts absorbed is higher at $m=0.9$ than at balance on all 20 fresh tasks in all 16 cells; supervised training absorbs no prompt. On a 0.5B grader, GRPO collapses the minority answer in 11 of 12 runs at $m=0.95$ and $0.99$, and keeps it in 3 of 3 runs at $m=0.9$ over 500 steps. Supervised training keeps it at $m=0.95$ and $0.99$ (Section 4).
 
 <!-- src: T1, T2, G1, G2, G3 -->
 
@@ -36,7 +36,7 @@ The mechanism behind it is known. Schaul et al. [2019] show, in a contextual ban
 
 <!-- src: E1-E5; CONFLICTS Decision A6/A7 -->
 
-**Contribution 3 (prevention is not revival).** Several methods prevent the collapse when used from the start. After a collapse, KL to the pre-RL model, a supervised dose and guided groups revive 23 of 24 runs; five other switches revive 1 of 27. The three share one property: their push on the correct answer does not shrink with that answer's probability. The principle is known [Schaul et al., 2019; Mei et al., 2020; Nath et al., 2025; Qu et al., 2026]; our part is the test across fixes (Section 6).
+**Contribution 3 (prevention is not revival).** Several methods prevent the collapse when used from the start. After a collapse, forward KL to the pre-RL model, a supervised dose and guided groups revive 23 of 24 runs, five other switches 1 of 27. The three share one property: their push on the correct answer does not shrink with that answer's probability. The principle is known [Schaul et al., 2019; Mei et al., 2020; Nath et al., 2025; Qu et al., 2026]; our part is the test across fixes (Section 6).
 
 <!-- src: G4, G5, T3, L1-L5, R1, R2, R4; CONFLICTS A5 -->
 
@@ -94,7 +94,7 @@ where $\kappa$ is the interference kernel of Barakat et al. [2026, eq. (5)]. Und
 | Codes | Qwen2.5-0.5B-Instruct | AdamW $10^{-6}$ | 8 | 64 | 1,000 | 1,000 | 200 per class |
 | GSM8K | Qwen2.5-0.5B, Llama-3.2-1B | 8-bit AdamW $10^{-6}$, no KL, 512 tokens | 8 | 64 | 500 | 1,000 problems | 300 problems × 256 samples |
 
-*Table 1. Frozen settings. No run uses gradient clipping; the toy uses no KL and a uniform start.*
+*Table 1. Frozen settings. No run outside Appendix N uses gradient clipping; the toy uses no KL and a uniform start.*
 
 <!-- src: SOURCES sec. 1 table and facts (no clipping), sec. 6 v3o A1 row -->
 
@@ -143,7 +143,7 @@ RL and supervised training on one task were compared by Schaul et al. (sec. 2.5,
 
 <!-- src: T1, T2; CONFLICTS Decision A14, A13 -->
 
-**Conclusion 2: On the 0.5B grader, GRPO collapses the minority answer at $m=0.95$ and $0.99$, and keeps it at $m=0.9$ for 500 steps.** At $m=0.95$ and $0.99$ all 6 runs end with "Yes" below $10^{-6}$ and the grader always answers " No" (Table 3; Wilson 95% interval for 6 of 6: 0.61–1). At $m=0.9$, 3 of 3 runs keep the grader at 500 steps; in 3,000-step runs 1 of 9 seeds collapses by step 1,000.
+**Conclusion 2: On the 0.5B grader, GRPO collapses the minority answer at $m=0.95$ and $0.99$, and keeps it at $m=0.9$ for 500 steps.** At $m=0.95$ and $0.99$ all 6 runs (Table 3) end with "Yes" below $10^{-6}$ and the grader always answers " No"; so do 5 of 6 more seeds at 0.95. With norm-1 clipping (as in TRL and verl), 4 of 9 collapse at 0.95 and 3 of 3 at 0.99 (Appendix N). At $m=0.9$, 3 of 3 runs keep the grader at 500 steps; in 3,000-step runs 1 of 9 seeds collapses by step 1,000.
 
 <!-- src: G1, G2, G11; CONFLICTS Decision A2, A3 -->
 
@@ -234,7 +234,7 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 | | dynamic sampling (DAPO) | grader 0.95 | 3 of 3 | BA 0.917–0.955 | 29–82 updates; 8× rollouts |
 | | balance, then filter (eXTC) | grader 0.95 | 3 of 3 | BA 0.935–0.985 | needs class labels |
 | | $1/\sqrt{\text{count}}$ class weights | grader 0.95 / 0.99 | 2 of 3 / 0 of 3 | "Yes" $3.7\cdot10^{-8}$ / 0.988 / 0.971 at 0.95 | |
-| **Revival** | KL to pre-RL model, supervised dose, guided groups | codes 0.95; grader 0.99 | 23 of 24 | codes 15 of 15 (0.63–1.00); grader 8 of 9 (0.49–0.79) | graders below base 0.86 |
+| **Revival** | forward KL to pre-RL model, supervised dose, guided groups | codes 0.95; grader 0.99 | 23 of 24 | codes 15 of 15 (0.63–1.00); grader 8 of 9 (0.49–0.79) | graders below base 0.86 |
 | | balanced batches, $G=64$, class weights, KL to collapsed model, pass@4 | codes 0.95; grader 0.99 | 1 of 27 | codes, balanced batches, from $1.8\cdot10^{-5}$ | 15 of 27 identical to control |
 | | sign advantage $2r-1$ | codes; grader | 0 of 8 | | |
 | | update scaled by $p$ | grader 0.99 | 0 of 3 | identical to no switch | re-creation of a reweighting, not Guide itself |
@@ -243,7 +243,7 @@ The exact flow agrees. At $m=0.9$ under GRPO with $G=8$, the minority recovers f
 
 <!-- src: T3, G4, G5, R7, L1, L2, L4, R1, R2, R4, L5; CONFLICTS Decision A9, B2-B5, B17 -->
 
-**Conclusion 8: After a collapse, only switches whose push on the correct answer does not shrink with that answer's probability revive the minority.** KL to the pre-RL model, a supervised dose or guided groups revive 23 of 24 runs. The one failure is a grader dose run at 0.489, just under the 0.5 rule. Revived graders stay below the base model's 0.86; after the guided switch "Yes" is 0.787, 0.670 and 0.712. Five other switches revive 1 of 27 runs; in 15 of the 27 the switch produced no update. Uniform exploration revives 2 of 8 runs without importance correction and 0 of 8 with it.
+**Conclusion 8: After a collapse, only switches whose push on the correct answer does not shrink with that answer's probability revive the minority.** Forward KL to the pre-RL model, a supervised dose or guided groups revive 23 of 24 runs. The one failure is a grader dose run at 0.489, just under the 0.5 rule. Revived graders stay below the base model's 0.86; after the guided switch "Yes" is 0.787, 0.670 and 0.712. Five other switches revive 1 of 27 runs; in 15 of the 27 the switch produced no update. Reverse KL and GRPO variants revive 0 of 35 (Appendix N). Uniform exploration revives 2 of 8 runs without importance correction and 0 of 8 with it.
 
 <!-- src: R1, G6, R2, R4, R5; CONFLICTS B3, B5 -->
 
@@ -271,7 +271,7 @@ On multiple choice at $m=0.9$, GRPO lowers held-out minority success from 0.594�
 
 <!-- src: M1, M2, M3 -->
 
-**Limits.** Every collapse we observe is on a task with a one-token answer, under a skew that we impose. We did not look for it in an existing training run. All LLM results use one model family at two sizes. Each cell has 3 seeds, and the seed changes the data, so seed-to-seed spread mixes data and optimisation. No run uses gradient clipping. Toy results are on training prompts. Proposition 1 and the tail threshold cover the expected flow of a softmax-linear policy; finite steps, sampling and Adam are checked by simulation only, and the two-prompt model is not registered. The collapse rule does not grade how useful a kept grader is, so BA is reported beside it.
+**Limits.** Every collapse we observe is on a task with a one-token answer, under a skew that we impose. We did not look for it in an existing training run. All LLM results use one model family at two sizes. Each cell has 3 seeds, and the seed changes the data, so seed-to-seed spread mixes data and optimisation. Toy results are on training prompts. Proposition 1 and the tail threshold cover the expected flow of a softmax-linear policy; finite steps, sampling and Adam are checked by simulation only, and the two-prompt model is not registered. The collapse rule does not grade how useful a kept grader is, so BA is reported beside it.
 
 <!-- src: SOURCES sec. 1 facts; E3, E5, E6, E7; CONFLICTS A13, Decision A1 -->
 
@@ -281,7 +281,7 @@ When prompts with different correct answers share parameters, GRPO can drive a m
 
 <!-- src: G2, G3, R8, E2, E3, E5, R1, R2 -->
 
-Short-term work: run the 90% grader longer with more seeds, since 1 of 9 seeds collapses by step 1,000; test more model sizes and skews to locate the moving threshold; repeat dynamic sampling at matched compute; repeat key cells with gradient clipping. Long-term work: decide whether non-negative interaction is necessary; derive the phase boundary from the uniform start; extend the analysis to finite steps, sampling and Adam; and explain why free-form tasks such as GSM8K show no collapse. A first step is a grader that reasons before it answers, trained on a model's own solutions at their natural error rate.
+Short-term work: run the 90% grader longer with more seeds, since 1 of 9 seeds collapses by step 1,000; locate the moving threshold over model size, skew and clipping; repeat dynamic sampling at matched compute. Long-term work: decide whether non-negative interaction is necessary; derive the phase boundary from the uniform start; extend the analysis to finite steps, sampling and Adam; and explain why free-form tasks such as GSM8K show no collapse. A first step is a grader that reasons before it answers, trained on a model's own solutions at their natural error rate.
 
 <!-- src: G1, G7, L1, SOURCES sec. 1, E4, E5, B1-B3 -->
 
@@ -321,6 +321,6 @@ TODO(team).
 
 ## Appendix
 
-The appendix is in `appendix.md`. Each section answers one question raised by the main text: A, what was run and measured; B, how much was predicted in advance; C, the toy result across configurations; D, the per-prompt theory; E, other LLM tasks; F, optimisers and group size; G, proofs and checks of the two-prompt model; H, single fixes in the toy; I, every other fix; J, whether protection lasts; K, where the collapse stops; L, pass@$k$ against pass@1; M, earlier toy batches.
+The appendix is in `appendix.md`. Each section answers one question raised by the main text: A, what was run and measured; B, how much was predicted in advance; C, the toy result across configurations; D, the per-prompt theory; E, other LLM tasks; F, optimisers and group size; G, proofs and checks of the two-prompt model; H, single fixes in the toy; I, every other fix; J, whether protection lasts; K, where the collapse stops; L, pass@$k$ against pass@1; M, earlier toy batches; N, GRPO's own KL, gradient clipping and other GRPO variants; O, a request filter trained with RL.
 
 <!-- src: appendix.md -->
